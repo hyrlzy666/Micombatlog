@@ -5,6 +5,7 @@ import {predictionDialog,predictionPanel} from './predict-ui.mjs'
 import {shareReport} from './share-report.mjs'
 import {importBG} from './bg-ui.mjs'
 import {setupReview} from './review.mjs'
+import {setupReplay} from './replay.mjs'
 const $=s=>document.querySelector(s), dlg=$('dialog')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const icon=k=>'<svg class="ico" aria-hidden="true"><use href="/icons.svg#'+k+'"></use></svg>'
@@ -30,13 +31,16 @@ demo.raids[0].fights=['20:55:00','21:26:00'].map((stamp,i)=>({
 }))
 let book,rev=-1,role,tab='home',rid=localStorage.raid||'',all=false,query='',filter='',busy=false,toastTimer,review
 const token=location.hash.slice(1)||localStorage.key||''
-if(location.hash){localStorage.key=token;history.replaceState(null,'',location.pathname)}
+if(location.hash){localStorage.key=token;history.replaceState(null,'',location.pathname+location.search)}
+const pageName=()=>new URLSearchParams(location.search).get('page')
+const pageTab=()=>['history','replay'].includes(pageName())?pageName():'home'
+tab=pageTab()
 const sample=()=>!book.raids.length
 const source=()=>sample()?demo:book
 const raid=()=>source().raids.find(r=>r.id===rid)||source().raids[0]
 const can=()=>role!=='view'
 const entries=()=> (all?source().raids:[raid()]).flatMap(r=>r.rows.map(e=>({...e,raid:r.name,date:r.date,rid:r.id})))
-const nav=[['home','layout-dashboard','团队总览'],['loot','swords','装备掉落'],['money','coins','金币流水'],['players','users','团员账本'],['review','clapperboard','复盘导入']]
+const nav=[['history','history','活动记录'],['home','layout-dashboard','团队总览'],['loot','swords','装备掉落'],['money','coins','金币流水'],['players','users','团员账本'],['review','clapperboard','复盘导入'],['replay','play','战斗复盘']]
 function toast(s){if(dlg.open){const err=$('#error');err.textContent=s;err.hidden=false;err.scrollIntoView({block:'nearest'});return}clearTimeout(toastTimer);$('#toast').textContent=s;$('#toast').className='show';toastTimer=setTimeout(()=>$('#toast').className='',4200)}
 async function api(path,data,signal){
  const r=await fetch('/api/'+path,{signal,method:data?'POST':'GET',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Rev':String(rev)},body:data?JSON.stringify(data):null})
@@ -75,30 +79,93 @@ async function commit(change,real=false,after=()=>{}){
   return true
  }catch(e){toast(e.message);return false}finally{busy=false}
 }
-function go(t){tab=t;query=filter='';if(tab==='review')all=false;render();scrollTo(0,0)}
+function go(t){
+ const name=['history','replay'].includes(t)?t:'home'
+ if(name!==pageTab()){
+  const url=new URL(location.href)
+  if(name!=='home')url.searchParams.set('page',name)
+  else url.searchParams.delete('page')
+  history.pushState(null,'',url)
+ }
+ tab=t;query=filter='';if(tab==='review')all=false;render();scrollTo(0,0)
+}
+window.addEventListener('popstate',()=>{
+ dlg.close()
+ tab=pageTab()
+ if(book)go(tab)
+})
 function choose(id){
  const before=rid
  all=id==='all';if(!all){rid=id;localStorage.raid=id}
  if(before!==rid)review.reset()
- go(all&&tab==='review'?'home':tab)
+ go(tab==='history'||(all&&tab==='review')?'home':tab)
 }
 function render(){
  const r=raid(),d=source()
  $('header').innerHTML=`<div class="wrap bar"><button class="brand" data-a="home"><img src="/crest.svg">远征账簿</button><nav>${nav.map(([k,i,l])=>btn(k,i,l,tab===k?'active':'')).join('')}</nav><div class="tools">${role==='host'?btn('share','smartphone','<span>手机连接</span>','ghost','手机连接'):''}<i></i>${btn('settings','settings','','ghost','账本设置与导出')}</div></div>`
- const t=stats(entries()),home=tab==='home'
- const heading=all?'全部活动':r.name
+ const home=tab==='home',archive=tab==='history'
+ replay.show(tab==='replay')
+ if(tab==='replay'){
+  review.pause();$('#review').hidden=true
+  $('#summary').replaceChildren();$('#page').replaceChildren()
+  return
+ }
+ const heading=archive?'活动记录':all?'全部活动':r.name
  $('#summary').innerHTML=`<div class="hero ${home?'':'compact'}"><div><div class="eyebrow">${icon('shield')}${esc(sample()&&book.guild!=='我的公会'?book.guild:d.guild)}<b>·</b>固定团 ${sample()?'<em>演示数据</em>':''}${!can()?'<em>只读</em>':''}</div>
- <h1><button data-a="switch">${esc(heading)}${icon('chevron-down')}</button>${can()&&!all?btn('editRaid','pencil','','ghost','编辑活动与参团名单'):''}</h1>
- <div class="meta">${icon('calendar-days')}${all?d.raids.length+' 场活动':r.date.replaceAll('-','.')}${!all?'<i></i>'+icon('users')+(r.members.length?r.members.length+' 人参团':'未录入名单'):''}</div></div>
- <div class="actions">${home&&can()?btn('report','download','分享战报','glass'):''}${btn('switch','history','活动记录','glass')}${can()?btn('new','plus','新建活动','primary'):''}</div></div>
- ${home||all?'<div class="metrics">'+[['chest','装备掉落',t.loot,'件','purple'],['arrow-down-left','金币收入',gold(t.in),'G','green'],['arrow-up-right','金币支出',gold(t.out),'G','red'],['wallet',all?'累计结余':'本次结余',gold(t.net),'G','amber']].map(([i,l,n,u,c])=>`<div class="metric ${c}"><span class="symbol">${icon(i)}</span><div><small>${l}</small><strong>${n}<sub>${u}</sub></strong></div></div>`).join('')+'</div>':''}`
+ <h1>${archive?heading:`<button data-a="switch">${esc(heading)}${icon('chevron-down')}</button>${can()&&!all?btn('editRaid','pencil','','ghost','编辑活动与参团名单'):''}`}</h1>
+ <div class="meta">${icon('calendar-days')}${all||archive?d.raids.length+' 场活动':r.date.replaceAll('-','.')}${!all&&!archive?'<i></i>'+icon('users')+(r.members.length?r.members.length+' 人参团':'未录入名单'):''}</div></div>
+ <div class="actions">${home&&can()?btn('report','download','分享战报','glass'):''}${archive?btn('pick/all','archive','全部活动 · 合并统计','glass'):btn('history','history','活动记录','glass')}${can()?btn('new','plus','新建活动','primary'):''}</div></div>
+ ${!archive&&(home||all)?metrics(stats(entries()),all):''}`
  $('#review').hidden=tab!=='review'
  if(tab!=='review')review.pause()
+ if(archive){renderHistory(d.raids);return}
  if(tab==='players'){players.render();return}
  $('#page').innerHTML=home?`<div class="grid">${panel('loot')}${panel('money')}</div>${all?'':predictionPanel(r,{esc,can,btn,icon})}`:tab==='review'?'':panel(tab,true)
  items.hydrate()
  if(tab==='review'){$('.bgLaunch').hidden=!can();review.refresh()}
  else if(!home){$('#q').value=query;$('#q').oninput=e=>{query=e.target.value;list()};$('#filter').onchange=e=>{filter=e.target.value;list()};list()}
+}
+function metrics(t,combined){
+ const cards=[['chest','装备掉落',t.loot,'件','purple'],['arrow-down-left','金币收入',gold(t.in),'G','green'],
+  ['arrow-up-right','金币支出',gold(t.out),'G','red'],['wallet',combined?'累计结余':'本次结余',gold(t.net),'G','amber']]
+ return '<div class="metrics">'+cards.map(([i,l,n,u,c])=>`<div class="metric ${c}"><span class="symbol">${icon(i)}</span><div><small>${l}</small><strong>${n}<sub>${u}</sub></strong></div></div>`).join('')+'</div>'
+}
+function renderHistory(raids){
+ const sorted=raids.slice().sort((a,b)=>b.date.localeCompare(a.date))
+ const months=[...new Set(sorted.map(r=>r.date.slice(0,7)))]
+ if(!months.includes(filter))filter=''
+ $('#page').innerHTML=`<div id="historyMetrics"></div>
+ <section class="panel archive">
+  <div class="filters">
+   <div>${icon('search')}<input type="search" id="raidSearch" aria-label="搜索活动、日期或团员" placeholder="搜索活动、日期或团员" value="${esc(query)}"></div>
+   <select id="raidMonth" aria-label="活动月份"><option value="">全部月份</option>${opts(months,filter)}</select>
+   <small id="raidCount" role="status"></small>
+  </div>
+  <div id="raidList"></div>
+ </section>`
+ function update(){
+  const term=query.trim().toLowerCase()
+  const matches=sorted.filter(r=>r.date.startsWith(filter)&&(!term||[r.name,r.date,...r.members].some(s=>s.toLowerCase().includes(term))))
+  $('#historyMetrics').innerHTML=metrics(stats(matches.flatMap(r=>r.rows)),true)
+  $('#raidCount').textContent='共 '+matches.length+' 场'
+  $('#raidList').innerHTML=matches.length?
+   `<div class="raidLine raidLabels"><span>活动日期</span><span>活动名称</span><span>装备掉落</span><span>公会收入</span><span>公会支出</span><span>结余</span></div>`+
+   matches.map(r=>{
+    const t=stats(r.rows)
+    const money=(label,n,color)=>`<span class="${color}"><small>${label}</small>${gold(n)} G</span>`
+    return `<button class="raidLine" data-a="pick/${r.id}">
+     <time datetime="${r.date}">${r.date.replaceAll('-','.')}</time>
+     <span class="raidTitle"><b>${esc(r.name)}</b><small>${icon('users')}${r.members.length?r.members.length+' 人参团':'未录入名单'}</small></span>
+     <span class="raidLoot">${icon('chest')}${t.loot} 件${t.pending?`<small class="amber">${t.pending} 件待分配</small>`:''}</span>
+     ${money('收入',t.in,'green')}${money('支出',t.out,'red')}${money('结余',t.net,t.net<0?'red':'amber')}
+     ${icon('chevron-right')}
+    </button>`
+   }).join(''):
+   `<div class="empty">${icon('search')}没有匹配的活动${btn('history','rotate-ccw','清除筛选','glass')}</div>`
+ }
+ $('#raidSearch').oninput=e=>{query=e.target.value;update()}
+ $('#raidMonth').onchange=e=>{filter=e.target.value;update()}
+ update()
 }
 function panel(k,full=false){
  const loot=k==='loot',title=loot?'装备掉落':'金币流水',rows=entries().filter(e=>(e.kind==='loot')===loot&&(full||e.scope!=='personal'))
@@ -260,6 +327,7 @@ document.addEventListener('click',async ev=>{
  }catch(e){toast(e.message)}
 })
 const items=createItems({$,esc,api,icon})
+const replay=setupReplay({icon,esc,api})
 const players=createPlayers({$,esc,icon,btn,raid,raids:()=>all?source().raids:[raid()],all:()=>all,can,model:()=>['host','model'].includes(role),commit,uid,api,modal,toast,entry,items,exportRows})
 players.setup(go)
 await items.init()

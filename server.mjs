@@ -6,7 +6,7 @@ import {networkInterfaces} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {DatabaseSync} from 'node:sqlite'
 import {recognize} from './recognition.mjs'
-import {item,image,search,catalog} from './wowhead.mjs'
+import {item,image,search,catalog,spellInfo} from './wowhead.mjs'
 import QRCode from 'qrcode'
 import {simulate,wcl} from './simulate.mjs'
 import {selectBook,renderReport,printReport} from './report.mjs'
@@ -21,6 +21,8 @@ db.exec("CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY, rev INTEGER, c
 const current=db.prepare('SELECT * FROM book WHERE id=1')
 const save=db.prepare('UPDATE book SET content=?,rev=rev+1 WHERE id=1 AND rev=?')
 const files=new Map()
+for(const name of ['replay.mjs','replay-log.mjs','replay.css'])files.set('/'+name,'public/'+name)
+for(const key of ['warrior','paladin','shaman','hunter','priest','druid','mage','rogue','warlock'])files.set('/classes/'+key+'.jpg','public/classes/'+key+'.jpg')
 for(const name of ['index.html','style.css','app.mjs','model.mjs','review.mjs','valley.png','gear.mjs','players.mjs','bg-data.mjs','bg-ui.mjs','share-report.mjs','forecast.mjs','predict-ui.mjs','items.mjs','extra.css','crest.svg'])files.set('/'+name,'public/'+name)
 const icons='layout-dashboard swords coins clapperboard smartphone settings plus chevron-down calendar-days users arrow-down-left arrow-up-right wallet chest chevron-right pencil download search x trash-2 upload video file-text play circle-check shield check clock-3 history rotate-ccw skip-back skip-forward scan-text folder-open list-filter chart-pie archive book-open menu ellipsis flag circle-help scroll-text arrow-left share-2'.split(' ')
 const sprite='<svg xmlns="http://www.w3.org/2000/svg">'+icons.map(i=>{
@@ -56,12 +58,18 @@ async function request(req,res){
     if(path==='/icons.svg')return send(200,sprite,'image/svg+xml')
     if(files.has(path)){
       const ext=path.split('.').pop()
-      if(ext==='png')res.setHeader('Cache-Control','private,max-age=86400')
+      if(ext==='png'||ext==='jpg')res.setHeader('Cache-Control','private,max-age=86400')
+      if(ext==='jpg')return send(200,readFileSync(files.get(path)),'image/jpeg')
       return send(200,readFileSync(files.get(path)),{png:'image/png',html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',mjs:'text/javascript',gz:'application/octet-stream',svg:'image/svg+xml'}[ext])
     }
   }
   const role=local?'host':Object.keys(keys).find(k=>req.headers.authorization==='Bearer '+keys[k])
   if(!role)return send(401,{error:'连接已失效，请在电脑端重新扫码'})
+  if(req.method==='GET'&&/^\/api\/spell-icon\/[1-9]\d{0,6}$/.test(path)){
+    try{
+      return send(200,await spellInfo(Number(path.split('/').pop())))
+    }catch{return send(502,{error:'暂无技能资料'})}
+  }
   if(req.method==='GET'&&path.startsWith('/api/items')){
     try{
       if(path==='/api/items')return send(200,await catalog())

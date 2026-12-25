@@ -49,6 +49,46 @@ export async function image(id){
  if(!safeID(id))throw Error('无效 ID')
  return readFile(new URL(id+'.jpg',base))
 }
+export function spellLines(html){
+ const clean=String(html||'').replace(/<\/?(?:div|th|p)\b[^>]*>/gi,'<br>').replace(/<span[^>]*wowhead-tooltip-requirements[^>]*>/gi,'<br>')
+ return lines(clean).filter(v=>!/^需要/.test(v)).slice(0,12)
+}
+async function loadSpellInfo(id){
+ const path=new URL('spell-'+id+'.json',base)
+ try{return JSON.parse(await readFile(path,'utf8'))}catch{}
+ const d=await (await request('https://nether.wowhead.com/forever/tooltip/spell/'+id+'?locale=4')).json()
+ if(!d.name)throw Error('缺少技能资料')
+ const info={name:d.name,icon:d.icon,desc:spellLines(d.tooltip),buff:spellLines(d.buff)}
+ await mkdir(base,{recursive:true})
+ const tmp=new URL('spell-'+id+'.'+process.pid+'.json.tmp',base)
+ await writeFile(tmp,JSON.stringify(info))
+ await rename(tmp,path)
+ return info
+}
+async function loadSpellIcon(id,icon){
+ const path=new URL('spell-'+id+'.jpg',base)
+ try{return await readFile(path)}catch(e){if(e.code!=='ENOENT')throw e}
+ if(typeof icon!=='string'||!/^[a-z0-9_-]{1,120}$/i.test(icon))throw Error('缺少技能图标')
+ const data=Buffer.from(await (await request('https://wow.zamimg.com/images/wow/icons/large/'+icon+'.jpg')).arrayBuffer())
+ if(data[0]!==255||data[1]!==216||data.length>200000)throw Error('技能图标格式错误')
+ await mkdir(base,{recursive:true})
+ const tmp=new URL('spell-'+id+'.'+process.pid+'.tmp',base)
+ await writeFile(tmp,data)
+ await rename(tmp,path)
+ return data
+}
+async function loadSpell(id){
+ const info=await loadSpellInfo(id).catch(()=>null)
+ const jpg=await loadSpellIcon(id,info?.icon).catch(()=>null)
+ if(!info&&!jpg)throw Error('暂无技能资料')
+ return {...info,src:jpg?'data:image/jpeg;base64,'+jpg.toString('base64'):null}
+}
+export async function spellInfo(id){
+ if(!safeID(id))throw Error('技能 ID 无效')
+ const key='spell-'+id
+ if(!ongoing.has(key))ongoing.set(key,loadSpell(id).finally(()=>ongoing.delete(key)))
+ return ongoing.get(key)
+}
 export async function search(q){
  if(!q||q.length>80)throw Error('请输入物品名称')
  const path='https://www.wowhead.com/forever/'+(/[\u4e00-\u9fff]/.test(q)?'cn/':'')+'search/suggestions-template?q='+encodeURIComponent(q)

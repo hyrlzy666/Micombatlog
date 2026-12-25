@@ -106,6 +106,42 @@ dialog:has(#predict){width:min(710px,96vw)}
 #predFeedback{font-size:13px;color:var(--gold)}
 #predPreview .predResult{padding-inline:0}
 #predWcl{border:1px solid var(--edge);border-radius:10px;padding:4px 14px}
+.archive .filters{padding-bottom:18px}
+#raidCount{margin-left:auto;white-space:nowrap}
+.raidLine{display:grid;width:100%;grid-template-columns:108px minmax(0,2fr) repeat(4,minmax(0,1fr)) 18px;align-items:center;gap:14px;padding:18px 22px;text-align:right;border-radius:0;border-top:1px solid var(--edge);font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+.raidLine>:nth-child(-n+2){text-align:left}
+.raidLabels{padding-block:11px;background:#101621;font-size:13px;color:var(--muted)}
+button.raidLine:hover{background:var(--soft);color:var(--text)}
+button.raidLine:focus-visible{outline-offset:-3px}
+.raidLine time,.raidLine>.ico{color:var(--muted)}
+.raidLine b{font-size:16px}
+.raidTitle small{display:flex;align-items:center;gap:5px;margin-top:4px}
+.raidTitle .ico{width:14px;height:14px}
+.raidLoot .ico{width:16px;height:16px;color:#c499ff;margin-right:6px}
+.raidLine span:nth-child(n+4) small{display:none}
+.raidLine span:nth-child(6){font-weight:650}
+@media(min-width:721px) and (max-width:1200px){
+ .bar{gap:16px}nav{gap:13px}nav button{font-size:13px;gap:4px}.tools span{display:none}
+}
+@media(min-width:721px) and (max-width:860px){nav .ico{display:none}}
+@media(max-width:860px){
+ .raidLabels{display:none}
+ button.raidLine{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"date date date" "title title loot" "income expense balance";gap:10px 6px;text-align:left;padding:16px;position:relative}
+ .raidLine time{grid-area:date;font-size:13px}
+ .raidTitle{grid-area:title}
+ .raidLoot{grid-area:loot;text-align:right;color:#c499ff}
+ .raidLine>.ico{position:absolute;top:16px;right:16px}
+ .raidLine span:nth-child(n+4){padding-top:9px;border-top:1px solid var(--edge)}
+ .raidLine span:nth-child(n+4) small{display:block;font-size:12px;margin-bottom:2px}
+ .raidLine span:nth-child(5){text-align:center}
+ .raidLine span:nth-child(6){text-align:right}
+}
+@media(max-width:560px){
+ .archive .filters{flex-wrap:wrap;padding-bottom:10px}
+ .archive .filters div{width:100%}
+ .archive .filters select{max-width:none}
+}
+@media(max-width:360px){nav button{font-size:11px}}
 @media(max-width:485px){.predGrid{grid-template-columns:1fr}.predNums strong{font-size:14px}.forecastPanel .panelhead{flex-wrap:wrap}.predNums>div{padding:8px}}
 
 

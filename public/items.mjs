@@ -35,15 +35,22 @@ export function createItems({$,esc,api,icon}){
    return requests.get(id)
  }
  const tip=document.createElement('div');tip.className='hoverItem';tip.hidden=true;document.body.append(tip)
- function hide(){tip.hidden=true}
+ let hoverTimer,hoverTarget
+ function hide(){clearTimeout(hoverTimer);hoverTarget=null;tip.hidden=true}
  document.addEventListener('pointerover',e=>{
   const el=e.target.closest('[data-wh]'),d=known.get(+el?.dataset.wh)
   if(!d||e.pointerType!=='mouse'||$('dialog').open)return hide()
-  tip.innerHTML=info(d);tip.hidden=false
-  const rect=el.getBoundingClientRect()
-  tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,rect.right+12)+'px'
-  tip.style.top=Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,rect.top))+'px'
+  if(el===hoverTarget)return
+  hide();hoverTarget=el
+  hoverTimer=setTimeout(()=>{
+   if(!el.isConnected||!el.matches(':hover')||$('dialog').open)return
+   tip.innerHTML=info(d);tip.hidden=false
+   const rect=el.getBoundingClientRect()
+   tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,rect.right+12)+'px'
+   tip.style.top=Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,rect.top))+'px'
+  },1000)
  })
+ document.addEventListener('pointerout',e=>{if(hoverTarget&&!hoverTarget.contains(e.relatedTarget))hide()})
  document.addEventListener('click',hide);window.addEventListener('scroll',hide,true)
  function hydrate(){
    for(const el of document.querySelectorAll('[data-wh]')){
