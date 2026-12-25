@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "lucide-static": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "qrcode": "^1.5.4"
+  },
+  "name": "raid-ledger",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,42 @@
+# Dependencies and package manager caches
+node_modules/
+.npmcache/
+.npm/
+*.log
+
+# Local guild ledger, exports and backups
+data/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.bak
+/backups/
+/output/
+
+# Environment and local credentials
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Builds, test runs and screenshots
+/dist/
+/.test*/
+/.test-*.png
+/coverage/
+*.tmp
+
+# Keep the tracked offline seed items, ignore later downloads
+/wowhead-cache/*
+
+# Local editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
