@@ -26,6 +26,7 @@ const save=db.prepare('UPDATE book SET content=?,rev=rev+1 WHERE id=1 AND rev=?'
 db.exec('CREATE TABLE IF NOT EXISTS replays (key TEXT PRIMARY KEY, created INTEGER, data BLOB)')
 const watcher=createCombatWatch(db)
 const files=new Map()
+for(const name of ['auction.mjs','auction-ui.mjs'])files.set('/'+name,'public/'+name)
 for(const name of ['replay.mjs','replay-log.mjs','replay-stats.mjs','replay.css','talent.mjs','talent-ui.mjs','talent-index.mjs'])files.set('/'+name,'public/'+name)
 for(const key of ['warrior','paladin','shaman','hunter','priest','druid','mage','rogue','warlock'])files.set('/classes/'+key+'.jpg','public/classes/'+key+'.jpg')
 for(const name of ['index.html','style.css','app.mjs','model.mjs','review.mjs','valley.png','gear.mjs','players.mjs','raid-log.mjs','share-report.mjs','forecast.mjs','predict-ui.mjs','items.mjs','extra.css','crest.svg'])files.set('/'+name,'public/'+name)

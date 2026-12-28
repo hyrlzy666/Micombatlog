@@ -14,6 +14,18 @@ export function validate(book){
     uid(r.id)
     assert(name(r.name)&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&Array.isArray(r.members)&&r.members.every(x=>name(x))&&Array.isArray(r.rows))
     assert(!r.fights||Array.isArray(r.fights))
+    if(r.settlements!==undefined){
+      assert(Array.isArray(r.settlements))
+      const keys=new Set()
+      for(const s of r.settlements){
+        assert(str(s.key,1024)&&!keys.has(s.key)&&name(s.name)&&str(s.reason,300)&&typeof s.done==='boolean')
+        keys.add(s.key)
+        assert(s.group===undefined||str(s.group,1024))
+        assert(s.count===undefined||Number.isInteger(s.count)&&s.count>0&&s.count<=80)
+        assert(Array.isArray(s.options)&&s.options.length>0)
+        for(const o of s.options)assert(str(o.person)&&Number.isSafeInteger(o.amount)&&o.amount>=0&&str(o.source,12)&&str(o.time,12)&&Number.isInteger(o.line))
+      }
+    }
     if(r.pulls!==undefined){
       assert(Array.isArray(r.pulls))
       for(const p of r.pulls){

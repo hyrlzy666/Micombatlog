@@ -181,6 +181,33 @@
 #raidNames{padding:12px 0}
 #raidNames summary{cursor:pointer;color:var(--gold)}
 #raidNames .fields{margin-top:12px}
+dialog:has(#raidSettlement){width:min(760px,96vw)}
+#raidFiles,#raidStatus,#raidDrops:not(:empty){margin:12px 0}
+#raidDrops summary,#raidSettlement summary{cursor:pointer;color:var(--gold);padding:6px 0}
+#raidSettlement,.settleBanner{overflow-wrap:anywhere}
+.settleBox,.settleBanner{padding:14px 16px;background:#1d2735;border:1px solid #354659;border-radius:10px;margin:14px 0}
+.settleBanner{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;color:var(--gold)}
+.settleBanner span{color:var(--muted);font-size:13px}
+.settleBanner button{margin-left:auto}
+.settleTotal{font-variant-numeric:tabular-nums;color:#9bdfce;margin:8px 0 2px}
+.personalPreview>div>div{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,17%));gap:5px;padding:7px 0;border-top:1px solid #364454;font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+.personalPreview>div>div>:first-child{text-align:left}
+#raidSettlement h3{font-size:14px;color:var(--gold);margin:12px 0}
+.deal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);align-items:center;gap:8px 14px;padding:12px 0;border-top:1px solid var(--edge)}
+.deal[hidden],.deal .correct[hidden]{display:none}
+.deal.checkDeal{background:#302a2266;border:1px solid #604c32;padding:12px 14px;border-radius:10px;margin-bottom:10px}
+.deal .dealReason{color:var(--gold);margin:2px 0}
+.deal small{display:block;color:var(--muted);font-size:12px;line-height:1.7}
+.deal details,.deal .correct{grid-column:1/-1}
+.payNames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.payNames .dropCheck{font-size:13px;gap:7px;padding:6px 0}
+.payNames input{flex:none}
+@media(max-width:620px){
+ dialog:has(#raidSettlement) .body{padding:12px}
+ .deal,.payNames,.deal .correct{grid-template-columns:minmax(0,1fr)}
+ .settleBox,.deal.checkDeal{padding:10px}
+ .personalPreview>div>div{font-size:12px}
+}
 @media(max-width:950px){.hero .meta{flex-wrap:wrap}.hero .actions{flex-shrink:1;justify-content:flex-end}}
 @media(max-width:720px){.hero .actions{justify-content:flex-start}.hero .meta{gap:6px}.hero .gearJump{font-size:12px}}
 @media(max-width:390px){.hero .meta .gearJump .ico{display:none}}

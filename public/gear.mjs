@@ -13,7 +13,7 @@ export function parseGear(line){
 export async function readFights(file){
  const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader()
  let forever=true,zone='',zoneId,raidName,current,tail='',invalid=0,lines=0
- const fights=[],names=new Map(),players=new Set()
+ const fights=[],names=new Map(),players=new Set(),participants=new Set()
  function line(s){
   if(s.includes('COMBAT_LOG_VERSION,'))forever=/COMBAT_LOG_VERSION,22,.*PROJECT_ID,18\b/.test(s)
   if(!raidName&&s.includes('ZONE_CHANGE,')){
@@ -40,7 +40,10 @@ export async function readFights(file){
     current.people.push({guid,gear,...profile?{profile}:{}});players.add(guid)
    }
   }
-  if(s.includes('Player-'))for(const m of s.matchAll(/(Player-[\w-]+),"([^"]{1,80})"/g))names.set(m[1],m[2])
+  if(s.includes('Player-'))for(const m of s.matchAll(/(Player-[\w-]+),"([^"]{1,80})"/g)){
+   names.set(m[1],m[2])
+   if(current&&m[2]!=='nil')participants.add(m[2])
+  }
  }
  try{
   while(true){
@@ -51,7 +54,7 @@ export async function readFights(file){
    if(done)break
   }
  }finally{await reader.cancel()}
- return {raidName,all:fights.length,invalid,fights:fights.filter(f=>f.people.length),players:[...players].map((guid,i)=>({guid,alias:'P'+(i+1),name:names.get(guid)||''}))}
+ return {raidName,all:fights.length,invalid,participants:[...participants],fights:fights.filter(f=>f.people.length),players:[...players].map((guid,i)=>({guid,alias:'P'+(i+1),name:names.get(guid)||''}))}
 }
 export function mergeFights(r,selected,names,uid,allowExisting=false){
  r.fights??=[]

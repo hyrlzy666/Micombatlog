@@ -4,6 +4,7 @@ import {createPlayers} from './players.mjs'
 import {predictionDialog,predictionPanel} from './predict-ui.mjs'
 import {shareReport} from './share-report.mjs'
 import {importRaid} from './raid-log.mjs'
+import {reviewSettlement} from './auction-ui.mjs'
 import {setupReview} from './review.mjs'
 import {setupReplay} from './replay.mjs'
 const $=s=>document.querySelector(s), dlg=$('dialog')
@@ -135,8 +136,12 @@ function render(){
  $('#summary').innerHTML=`<div class="hero ${home?'':'compact'}"><div><div class="eyebrow">${icon('shield')}${esc(sample()&&book.guild!=='我的公会'?book.guild:d.guild)}<b>·</b>固定团 ${sample()?'<em>演示数据</em>':''}${!can()?'<em>只读</em>':''}</div>
  <h1>${archive?heading:`<button data-a="switch">${esc(heading)}${icon('chevron-down')}</button>${can()&&!all?btn('editRaid','pencil','','ghost','编辑活动与参团名单'):''}`}</h1>
  <div class="meta">${icon('calendar-days')}${all||archive?d.raids.length+' 场活动':r.date.replaceAll('-','.')}${!all&&!archive?'<i></i>'+icon('users')+(r.members.length?r.members.length+' 人参团':'未录入名单'):''}</div></div>
- <div class="actions">${home&&!all&&role==='host'?btn('raidImport','upload','导入 CombatLog','primary'):''}${home&&can()?btn('report','download','分享战报','glass'):''}${archive?btn('pick/all','archive','全部活动 · 合并统计','glass'):btn('history','history','活动记录','glass')}${can()?btn('new','plus','新建活动',home&&!all?'glass':'primary'):''}</div></div>
+ <div class="actions">${(home||tab==='loot')&&!all&&role==='host'?btn('raidImport','upload','联合导入日志','primary','导入 CombatLog 和 ChatLog'):''}${home&&can()?btn('report','download','分享战报','glass'):''}${archive?btn('pick/all','archive','全部活动 · 合并统计','glass'):btn('history','history','活动记录','glass')}${can()?btn('new','plus','新建活动',home&&!all?'glass':'primary'):''}</div></div>
  ${!archive&&(home||all)?metrics(stats(entries()),all):''}`
+ const pending=r.settlements?.filter(s=>!s.done).length
+ if(!all&&pending&&['home','loot','money','players'].includes(tab)){
+  $('#summary').insertAdjacentHTML('beforeend',`<div class="settleBanner"><b>拍卖与分金 · ${pending} 项待确认</b><span>尚未计入个人和团队收支</span>${can()?btn('settle','coins','逐项核对','small'):''}</div>`)
+ }
  if(home&&role==='host'){
   $('#summary .hero').insertAdjacentHTML('afterend','<div id="combatWatch"></div>')
   paintWatch()
@@ -368,6 +373,7 @@ document.addEventListener('click',async ev=>{
  else if(k==='new'||k==='editRaid')activity(k==='editRaid')
  else if(k==='deleteRaid'&&confirm('删除整场活动和所有关联记录？删除后只能用备份恢复。'))commit(x=>x.raids=x.raids.filter(r=>r.id!==raid().id),true,()=>{choose(raid().id);go('home')})
  else if(k==='addloot'||k==='addmoney')entry(k==='addloot'?'loot':'in')
+ else if(k==='settle'&&can()&&!all)reviewSettlement({$,raid,modal,esc,commit,uid})
  else if(k==='row'){const item=source().raids.find(r=>r.id===id).rows.find(e=>e.id===row);entry(item.kind,item,id)}
  else if(k==='predict'&&can()&&!all)predictionDialog({$,esc,raid,modal,api,toast,commit,kill:id,host:role==='host',items})
  else if(k==='removePrediction'&&can()&&!all&&confirm('删除本次预测？'))commit(x=>x.raids.find(r=>r.id===raid().id).projections.splice(+id,1))

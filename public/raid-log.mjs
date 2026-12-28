@@ -1,6 +1,8 @@
 import {readFights,mergeFights} from './gear.mjs'
 import {indexLog,readPull} from './replay-log.mjs'
 import {quality} from './model.mjs'
+import {auctionPlan,applySettlement} from './auction.mjs'
+import {settlementPanel} from './auction-ui.mjs'
 
 // Parse only loot metadata. The watcher persists no raw chat lines.
 export function chatLootEvent(line){
@@ -157,16 +159,16 @@ if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
 
 
 export function importRaid({$,esc,raid,book,modal,commit,choose,uid,toast,items}){
- let worker,gear,pulls=[],chat='',rows=[],records
+ let worker,gear,pulls=[],chat='',rows=[],records,readSettlement
  const dlg=$('dialog')
- modal('导入活动日志',`<p>一次选择 WoWCombatLog 和可选的 WoWChatLog。原始文件留在浏览器，装备、掉落和回放数据保存在开服电脑。已有战斗可单独补选聊天日志。</p>
+ modal('联合导入日志',`<p>同时选择 WoWCombatLog 和 WoWChatLog。已有战斗可只选聊天日志，补录掉落、拍卖和工资。原始日志仅在本机解析。</p>
  <input id="raidFiles" type="file" multiple accept=".txt,.log">
  <p id="raidStatus" role="status"></p>
  <div id="raidPreview" hidden>
  <label>关联活动<select name="target" id="raidTarget"><option value="">新建活动</option>${book.raids.map(r=>`<option value="${r.id}">${r.date} · ${esc(r.name)}</option>`).join('')}</select></label>
  <div id="raidNew" class="fields"><label>活动名称<input name="title" maxlength="80"></label><label>活动日期<input name="day" type="date"></label></div>
  <details id="raidNames"><summary>核对团员名称</summary><div class="fields"></div></details>
- <div id="raidDrops"></div></div>`,async d=>{
+ <div id="raidDrops"></div><div id="raidSettlement"></div></div>`,async d=>{
   if(button.disabled)return
   if(!d.target&&(!d.title||!d.day))throw Error('请填写活动名称和日期')
   const target=d.target||uid()
@@ -181,7 +183,8 @@ export function importRaid({$,esc,raid,book,modal,commit,choose,uid,toast,items}
    if(new Set(named).size!==named.length)throw Error('角色名重复，请核对团员名称')
   }
   const loot=Array.from($('#raidDrops').querySelectorAll('input:checked'),el=>rows[+el.value])
-  if(!gear&&!loot.length)throw Error('请选择需要添加的掉落')
+  const settlement=readSettlement()
+  if(!gear&&!loot.length&&!settlement.cases.length)throw Error('请选择需要添加的掉落或流水')
   const save=async()=>{
    const ok=await commit(b=>{
     let r=b.raids.find(q=>q.id===target)
@@ -190,8 +193,9 @@ export function importRaid({$,esc,raid,book,modal,commit,choose,uid,toast,items}
      b.raids.unshift(r);b.raids.sort((a,b)=>b.date.localeCompare(a.date))
     }
     mergeRaid(r,gear,records||[],loot,uid,aliases)
+    applySettlement(r,settlement.cases,settlement.decisions,uid,aliases)
    },true,()=>choose(target))
-   if(ok)toast('已关联活动 · 新增 '+loot.length+' 条掉落')
+   if(ok)toast('新增 '+loot.length+' 条掉落 · '+(settlement.cases.length-settlement.decisions.size)+' 项待确认')
    else unlock()
   }
   button.disabled=input.disabled=sel.disabled=true
@@ -220,17 +224,30 @@ export function importRaid({$,esc,raid,book,modal,commit,choose,uid,toast,items}
    return `<label>${esc(p.name||p.alias)}<input name="alias${i}" value="${esc(match?short:p.name||p.alias)}" maxlength="80"></label>`
   }).join('')
   const battles=gear?pulls:r?.pulls||[]
-  rows=lootFromChat(chat,battles).filter(row=>!r?.rows.some(e=>e.sourceKey===row.sourceKey))
+  const drops=lootFromChat(chat,battles)
+  const existing=new Set(r?.rows.map(e=>e.sourceKey))
+  rows=drops.filter(row=>!existing.has(row.sourceKey))
+  const roster=gear?.players.length?gear.players.map(p=>p.name||p.alias):gear?.participants||[]
+  const members=[...new Set([...(r?.members||[]),...roster])]
+  const plans=auctionPlan(chat,battles,drops,members,r)
   for(const row of rows){
    row.itemId||=items.resolve(row.name)||undefined
    row.quality=quality[items.known.get(row.itemId)?.quality-1]||row.quality
   }
   status.textContent=battles.length+' 场战斗 · '+battles.filter(p=>p.result==='击杀').length+' 次击杀'+(gear?' · '+gear.players.length+' 人有装备快照':'')
-  $('#raidDrops').innerHTML=!rows.length?`<p>${!battles.length?'请关联已有战斗的活动或同时选择战斗日志。':chat?'没有匹配的新掉落，已跳过重复记录。':'战斗日志没有拾取明细。要同步掉落，请同时选择 WoWChatLog，也可以稍后补录。'}</p>`:
-   `<p>团长清单 ${rows.filter(d=>d.listed).length} 条 · 其他拾取 ${rows.filter(d=>!d.listed).length} 条。勾选要导入的装备。默认品质为史诗，归属待分配，首领按击杀时间匹配。</p>`+
-   rows.map((d,i)=>`<label class="dropCheck"><input type="checkbox" value="${i}" ${d.listed?'checked':''}><span>${esc(d.name)}${d.qty>1?' ×'+d.qty:''}<small>${d.time} · ${esc(d.boss||'来源待核对')} · ${esc(d.note)}</small></span></label>`).join('')
+  const list=$('#raidDrops')
+  list.innerHTML=!rows.length?`<p>${!battles.length?'请关联已有战斗的活动或同时选择战斗日志。':!chat?'战斗日志没有拾取明细。可稍后补选 WoWChatLog。':drops.length?'已跳过已有掉落，可核对新增拍卖。':'未匹配到击杀后的掉落，请核对两份日志的日期和时段。'}</p>`:
+   `<details ${plans.length?'':'open'}><summary>团长清单 ${rows.filter(d=>d.listed).length} 件 · 其他拾取 ${rows.filter(d=>!d.listed).length} 条 · 已选 <b></b> 件</summary><p>按击杀时间匹配首领。默认只勾选团长清单，取消勾选会同时排除对应拍卖。</p>`+
+   rows.map((d,i)=>`<label class="dropCheck"><input type="checkbox" value="${i}" ${d.listed?'checked':''}><span>${esc(d.name)}${d.qty>1?' ×'+d.qty:''}<small>${d.time} · ${esc(d.boss||'来源待核对')} · ${esc(d.note)}</small></span></label>`).join('')+'</details>'
+  const boxes=new Map(Array.from(list.querySelectorAll('input'),el=>[rows[+el.value].sourceKey,el]))
+  readSettlement=settlementPanel($('#raidSettlement'),plans,members,esc,key=>existing.has(key)||boxes.get(key)?.checked)
+  list.onchange=()=>{
+   if(rows.length)list.querySelector('summary b').textContent=list.querySelectorAll('input:checked').length
+   readSettlement.refresh?.()
+  }
+  list.onchange()
   $('#raidPreview').hidden=false
-  button.disabled=!gear&&!rows.length
+  button.disabled=!gear&&!rows.length&&!plans.length
  }
  sel.onchange=preview
  input.onchange=async()=>{
