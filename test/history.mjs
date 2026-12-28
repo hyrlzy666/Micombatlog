@@ -27,7 +27,8 @@ try{
  assert.deepEqual(await page.locator('.metric strong').allTextContents(),['2件','0G','2.0123G','-2.0123G'])
  for(const width of [1440,1201,1100,1024,861,768,721,390,320]){
   await page.setViewportSize({width,height:844})
-  assert.equal(await page.locator('nav button').first().innerText(),'活动记录')
+  assert.equal(await page.locator('nav button').first().getAttribute('aria-label'),'活动记录')
+  assert.equal(await page.locator('nav button').first().innerText(),width<=480?'活动':'活动记录')
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth&&Array.from(document.querySelectorAll('nav button,.raidLine')).every(b=>b.scrollWidth<=b.clientWidth+1)),'overflow '+width)
  }
  await page.fill('#raidSearch','月光')

@@ -1,3 +1,5 @@
+import {setupStats,setupConsumables} from './replay-stats.mjs'
+import {unpack} from './raid-log.mjs'
 import {indexAt,stateAt} from './replay-log.mjs'
 
 const clock=t=>[Math.floor(t/60000),Math.floor(t/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -13,7 +15,7 @@ export function setupReplay({icon,esc,api}){
  const root=document.querySelector('#replay'), $=id=>root.querySelector('#rp'+id)
  root.innerHTML=`<div class="rpHeading">
   <div><h1>战斗复盘</h1><small id="rpFileInfo">在本机解析 WoWCombatLog，不上传日志，不写入账本</small></div>
-  <button class="primary" id="rpPick">${icon('upload')}导入日志</button>
+  <div class="actions"><button class="glass" data-a="switch">切换活动</button><button class="glass" id="rpPick">临时预览</button><button class="primary" data-a="home">团队总览</button></div>
   <input type="file" hidden id="rpFile" accept=".txt,.log,text/plain">
  </div>
  <div id="rpStatus" role="status" hidden></div>
@@ -57,18 +59,22 @@ export function setupReplay({icon,esc,api}){
      <div id="rpEvents"></div>
     </section>
    </div>
+   <section id="rpConsumables" class="panel"></section>
+   <div id="rpStats"></div>
    <p class="rpNote">选择团员可跟踪位置和技能，点击事件可跳转。◆ 主要敌人　半透明图标为旧坐标　<span class="red">× 死亡</span>　红色刻度为死亡时间。</p>
    <p>职业由本场施法推断，无法识别时显示圆点。悬停 1 秒可查看死亡明细或技能说明。图标与技能资料来自 Wowhead，未缓存的技能会按 ID 联网查询。</p>
    <p>相对坐标图，短间隔插值，超过 5 秒未更新的位置隐藏。血量取最近一次记录，~ 表示超过 5 秒未更新。主要敌人按名称或最大血量估计。</p>
   </div>
  </div>`
- let file,pulls=[],worker,pull,data,units=[],lookup,chosen=null,mode='casts',events=[],active=-1
+ const stats=setupStats($('Stats'),{esc,clock,seek,select,classes})
+ const consumables=setupConsumables($('Consumables'),{esc,clock,seek,classes})
+ let linked='',request=0,file,pulls=[],worker,pull,data,units=[],lookup,chosen=null,mode='casts',events=[],active=-1
  let t=0,frame=0,last=0,boxes=[],bounds,roster=[]
  function status(text,error=false){
   $('Status').hidden=!text;$('Status').textContent=text;$('Status').classList.toggle('red',error)
  }
  function reset(){
-  closeDetail()
+  request++;closeDetail();stats.clear();consumables.clear()
   pause();worker?.terminate();worker=null
   file=pull=data=lookup=null;pulls=[];units=[];events=[];boxes=[];roster=[]
   for(const id of ['Events','Roster','Pins','Boss','Pull','Actor'])$(id).replaceChildren()
@@ -95,18 +101,20 @@ export function setupReplay({icon,esc,api}){
  }
  function load(f){
   if(!f)return
-  reset();file=f;$('Drop').hidden=true;$('FileInfo').textContent=file.name
+  reset();file=f;if(current?.pulls?.length)$('Pick').textContent='返回活动回放';$('Drop').hidden=true;$('FileInfo').textContent=file.name
   status('正在读取本地日志…')
-  run({file},r=>{
+  run({file},r=>index(r,file.name+' · 临时预览'))
+ }
+ function index(r,title){
    if(!r.pulls.length){reset();status('没有找到有效的 ENCOUNTER_START 首领战，请检查日志和编码。',true);return}
    pulls=r.pulls
+   $('Drop').hidden=true
    $('Studio').hidden=false
-   $('FileInfo').textContent=file.name+' · '+pulls.length+' 场战斗'+(r.skipped?' · 已跳过 '+r.skipped+' 条无效或过短记录':'')+' · 仅本机'
+   $('FileInfo').textContent=title+' · '+pulls.length+' 场战斗'+(r.skipped?' · 已跳过 '+r.skipped+' 条无效或过短记录':'')
    const bosses=new Map(pulls.map(p=>[p.id,p.boss]))
    for(const [id,label] of bosses)$('Boss').add(new Option(label,id))
    $('Boss').value=pulls.at(-1).id
    chooseBoss()
-  })
  }
  function chooseBoss(){
   $('Pull').replaceChildren()
@@ -120,8 +128,14 @@ export function setupReplay({icon,esc,api}){
  function choosePull(){
   closeDetail()
   pause();pull=pulls[+$('Pull').value];$('View').hidden=true;status('正在解析 '+pull.boss+'…')
-  run({file,pull},r=>{
-   data=r.data
+  const seq=++request
+  if(!pull.key)return run({file,pull},r=>display(r.data))
+  api('replay/'+pull.key).then(r=>{
+   if(seq===request)display(unpack(r,pull,current))
+  }).catch(e=>{if(seq===request)status(e.message,true)})
+ }
+ function display(parsed){
+   status('');data=parsed
    lookup=new Map([...data.players,...data.enemies].map(u=>[u.id,u]))
    units=[...data.players,...data.focus.map(id=>lookup.get(id))]
    chosen=null;mode='casts';t=Math.min(5000,Math.floor(pull.duration/4))
@@ -146,14 +160,16 @@ export function setupReplay({icon,esc,api}){
     return `<button data-unit="${i}" title="${esc(u.name)} · ${cls}"><i style="background:${u.color}"></i><b>${img}<strong>${esc(u.label)}</strong></b><span></span><em></em></button>`
    }).join('')
    roster=[...$('Roster').children]
+   consumables.load(data.players)
+   stats.load(data,pull)
    bounds=extent(units)
    $('Hint').textContent=bounds?'':'本场没有可用坐标，仍可查看事件'
    if(!data.players.length&&!data.events.length)status('这一场没有识别到玩家或技能事件，请检查日志版本。',true)
    filterEvents();draw()
-  })
  }
  $('File').onchange=e=>{load(e.target.files[0]);e.target.value=''}
- $('Pick').onclick=$('Drop').onclick=()=>$('File').click()
+ $('Pick').onclick=()=>{if(current?.pulls?.length&&$('Pick').textContent==='返回活动回放'){linked='';show(true,current)}else $('File').click()}
+ $('Drop').onclick=()=>$('File').click()
  root.ondragover=e=>{e.preventDefault();$('Drop').classList.add('drag')}
  root.ondragleave=()=>$('Drop').classList.remove('drag')
  root.ondrop=e=>{e.preventDefault();$('Drop').classList.remove('drag');load(e.dataTransfer.files[0])}
@@ -269,10 +285,12 @@ export function setupReplay({icon,esc,api}){
   closeDetail()
   const d=events[+b.dataset.event],player=lookup.get(d.id)
   const fmt=n=>n.toLocaleString('en-US')
-  let damage=0,healing=0
+  let damage=0,healing=0,absorbed=0
   const rows=d.recent.map(e=>{
-   const source=lookup.get(e.sourceId)?.label||e.source
+   const owner=lookup.get(e.petOwnerId)
+   const source=owner?owner.label+' · '+e.source:lookup.get(e.sourceId)?.label||e.source
    const value=e.heal?Math.max(0,e.amount-e.excess):e.amount
+   if(e.absorb)absorbed+=value
    if(e.heal)healing+=value
    else damage+=value
    const extra=e.excess?(e.heal?'过量治疗 ':'过量伤害 ')+fmt(e.excess):''
@@ -282,12 +300,12 @@ export function setupReplay({icon,esc,api}){
      ${spellIcon(e)}
      <div>${esc(e.spell)}<small>${esc(source)}</small></div>
     </div>
-    <div class="${e.heal?'green':'red'}">${e.heal?'+':'−'}${fmt(value)}${extra?'<small>'+extra+'</small>':''}</div>
+    <div class="${e.absorb?'rsAbsorb':e.heal?'green':'red'}">${e.absorb?'吸收 ':e.heal?'+':'−'}${fmt(value)}${extra?'<small>'+extra+'</small>':''}</div>
     <span>${e.hp==null?'—':fmt(e.hp)}</span>
    </div>`
   }).join('')
   detail.innerHTML=`<div class="rpDeathTitle"><b>${esc(player.label)} · 死亡前 10 秒</b><time>${clock(d.t)}.${String(d.t%1000).padStart(3,'0')}</time></div>
-   <div class="rpTotals"><span class="red">伤害 ${fmt(damage)}</span><span class="green">有效治疗 ${fmt(healing)}</span><span>${d.recent.length} 条</span></div>
+   <div class="rpTotals"><span class="red">伤害 ${fmt(damage)}</span><span class="green">有效治疗 ${fmt(healing)}</span>${absorbed?`<span class="rsAbsorb">其中吸收 ${fmt(absorbed)}</span>`:''}<span>${d.recent.length} 条</span></div>
    <div class="rpHit rpHitHead"><span>距死亡 / 秒</span><span>技能 · 来源</span><span>数值</span><span>剩余血量</span></div>
    <div class="rpHitBody">${rows||'<p>本场该时段没有可读取的伤害或治疗记录</p>'}</div>`
   anchorRow=b;b.setAttribute('aria-describedby',detail.id)
@@ -391,6 +409,7 @@ export function setupReplay({icon,esc,api}){
  $('Search').oninput=filterEvents
  function pause(){
   cancelAnimationFrame(frame);frame=0;$('Play').textContent='播放'
+  if(data&&!root.hidden&&!$('View').hidden)stats.update(t,chosen)
  }
  function step(now){
   t=Math.min(pull.duration,t+(now-last)*Number($('Speed').value));last=now
@@ -420,6 +439,7 @@ export function setupReplay({icon,esc,api}){
  }
  function draw(){
   if(!data||root.hidden||$('View').hidden)return
+  stats.update(t,chosen,!!frame)
   $('Time').textContent=clock(t)+' / '+clock(pull.duration);$('Seek').value=t
   const states=new Map(units.map(u=>[u,stateAt(u,t)]))
   if(chosen&&!states.has(chosen))states.set(chosen,stateAt(chosen,t))
@@ -514,5 +534,18 @@ export function setupReplay({icon,esc,api}){
   }
  }
  new ResizeObserver(draw).observe($('Canvas'))
- return {show(visible){root.hidden=!visible;if(!visible){pause();closeDetail()}else draw()}}
+ let current
+ function show(visible,r){
+  root.hidden=!visible
+  if(!visible){pause();closeDetail();return}
+  current=r
+  const next=r.id+':'+r.name+':'+r.date+':'+(r.pulls||[]).map(p=>p.key).join(',')
+  if(next!==linked){
+   reset();linked=next;$('Pick').textContent='临时预览'
+   const title=r.date+' · '+r.name
+   if(r.pulls?.length)index({pulls:r.pulls},title)
+   else $('FileInfo').textContent=title+' · 在团队总览导入日志即可保存活动回放'
+  }else draw()
+ }
+ return {show}
 }

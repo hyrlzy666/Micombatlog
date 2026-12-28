@@ -1,3 +1,4 @@
+import {readProfile,differences} from './talent.mjs'
 export const slots=['头部','颈部','肩部','衬衣','胸部','腰部','腿部','脚部','手腕','手部','戒指 1','戒指 2','饰品 1','饰品 2','背部','主手','副手','远程','战袍']
 export function parseGear(line){
  // Look for entire equipment arrays, not the preceding talent/trait arrays.
@@ -11,10 +12,16 @@ export function parseGear(line){
 }
 export async function readFights(file){
  const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader()
- let current,tail='',invalid=0,lines=0
+ let forever=true,zone='',zoneId,raidName,current,tail='',invalid=0,lines=0
  const fights=[],names=new Map(),players=new Set()
  function line(s){
+  if(s.includes('COMBAT_LOG_VERSION,'))forever=/COMBAT_LOG_VERSION,22,.*PROJECT_ID,18\b/.test(s)
+  if(!raidName&&s.includes('ZONE_CHANGE,')){
+   const m=s.match(/ZONE_CHANGE,(\d+),"([^"]+)"/)
+   if(m&&m[1]!==zoneId){zoneId=m[1];zone=m[2]}
+  }
   if(s.includes('ENCOUNTER_START,')){
+   raidName||=zone
    const m=s.match(/(.*?)\bENCOUNTER_START,(\d+),"([^"]+)"/)
    current=null
    if(!m)return
@@ -29,7 +36,8 @@ export async function readFights(file){
    const guid=s.match(/COMBATANT_INFO,(Player-[\w-]+),/)?.[1],gear=parseGear(s)
    if(!guid||!gear){invalid++;return}
    if(!current.people.some(p=>p.guid===guid)){
-    current.people.push({guid,gear});players.add(guid)
+    const profile=forever?readProfile(s):null
+    current.people.push({guid,gear,...profile?{profile}:{}});players.add(guid)
    }
   }
   if(s.includes('Player-'))for(const m of s.matchAll(/(Player-[\w-]+),"([^"]{1,80})"/g))names.set(m[1],m[2])
@@ -43,13 +51,13 @@ export async function readFights(file){
    if(done)break
   }
  }finally{await reader.cancel()}
- return {all:fights.length,invalid,fights:fights.filter(f=>f.people.length),players:[...players].map((guid,i)=>({guid,alias:'P'+(i+1),name:names.get(guid)||''}))}
+ return {raidName,all:fights.length,invalid,fights:fights.filter(f=>f.people.length),players:[...players].map((guid,i)=>({guid,alias:'P'+(i+1),name:names.get(guid)||''}))}
 }
-export function mergeFights(r,selected,names,uid){
+export function mergeFights(r,selected,names,uid,allowExisting=false){
  r.fights??=[]
  let count=0
  for(const f of selected){
-  const people=f.people.filter(p=>names.get(p.guid)).map(p=>({person:names.get(p.guid),gear:p.gear}))
+  const people=f.people.filter(p=>names.get(p.guid)).map(p=>({person:names.get(p.guid),gear:p.gear,...p.profile?{profile:p.profile}:{}}))
   if(!people.length)continue
   let dst=r.fights.find(g=>g.stamp===f.stamp&&g.boss===f.boss)
   if(!dst){
@@ -61,13 +69,14 @@ export function mergeFights(r,selected,names,uid){
    const old=dst.people.find(x=>x.person===p.person)
    if(old){
     if(JSON.stringify(old.gear)!==JSON.stringify(p.gear))throw Error('同一场战斗已有不同快照，请先核对 '+p.person)
+    if(p.profile&&!old.profile){old.profile=p.profile;count++}
     continue
    }
    dst.people.push(p);count++
    if(!r.members.includes(p.person))r.members.push(p.person)
   }
  }
- if(!count)throw Error('没有新增快照，请检查勾选项、角色名或重复导入')
+ if(!count&&!allowExisting)throw Error('没有新增快照，请检查勾选项、角色名或重复导入')
  return count
 }
 function when(r,f){
@@ -99,7 +108,7 @@ export function reports(raids){
   for(const f of r.fights||[])fights.push({...f,rid:r.id,raid:r.name,when:when(r,f)})
  }
  for(const f of fights.sort((a,b)=>a.when-b.when)){
-  for(const {person,gear} of f.people){
+  for(const {person,gear,profile} of f.people){
    const p=get(person),prev=p.snapshots.at(-1)
    p.raids.add(f.rid)
    const changes=[]
@@ -107,7 +116,8 @@ export function reports(raids){
     const old=prev.gear[i]?.[0]
     if(old!==undefined&&id!==old)changes.push({i,old,id})
    })
-   p.snapshots.push({...f,gear,changes})
+   const previous=prev?.rid===f.rid?prev.profile:null
+   p.snapshots.push({...f,gear,changes,profile,previous,delta:differences(profile,previous)})
    p.changes+=changes.length
   }
  }

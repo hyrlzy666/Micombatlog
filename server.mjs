@@ -1,7 +1,8 @@
 import http from 'node:http'
 import {spawn} from 'node:child_process'
 import {readFileSync, mkdirSync, existsSync} from 'node:fs'
-import {randomBytes} from 'node:crypto'
+import {gzipSync} from 'node:zlib'
+import {createHash,randomBytes} from 'node:crypto'
 import {networkInterfaces} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {DatabaseSync} from 'node:sqlite'
@@ -10,7 +11,9 @@ import {item,image,search,catalog,spellInfo} from './wowhead.mjs'
 import QRCode from 'qrcode'
 import {simulate,wcl} from './simulate.mjs'
 import {selectBook,renderReport,printReport} from './report.mjs'
+import {talentCatalog,talentIcon} from './talents.mjs'
 import {validate} from './public/model.mjs'
+import {createCombatWatch} from './combat-watch.mjs'
 
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const port=Number(process.env.PORT || 49327)
@@ -20,10 +23,12 @@ const db=new DatabaseSync(dir+'/guild.sqlite')
 db.exec("CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY, rev INTEGER, content TEXT); INSERT OR IGNORE INTO book VALUES(1,0,'{\"guild\":\"我的公会\",\"raids\":[]}')")
 const current=db.prepare('SELECT * FROM book WHERE id=1')
 const save=db.prepare('UPDATE book SET content=?,rev=rev+1 WHERE id=1 AND rev=?')
+db.exec('CREATE TABLE IF NOT EXISTS replays (key TEXT PRIMARY KEY, created INTEGER, data BLOB)')
+const watcher=createCombatWatch(db)
 const files=new Map()
-for(const name of ['replay.mjs','replay-log.mjs','replay.css'])files.set('/'+name,'public/'+name)
+for(const name of ['replay.mjs','replay-log.mjs','replay-stats.mjs','replay.css','talent.mjs','talent-ui.mjs','talent-index.mjs'])files.set('/'+name,'public/'+name)
 for(const key of ['warrior','paladin','shaman','hunter','priest','druid','mage','rogue','warlock'])files.set('/classes/'+key+'.jpg','public/classes/'+key+'.jpg')
-for(const name of ['index.html','style.css','app.mjs','model.mjs','review.mjs','valley.png','gear.mjs','players.mjs','bg-data.mjs','bg-ui.mjs','share-report.mjs','forecast.mjs','predict-ui.mjs','items.mjs','extra.css','crest.svg'])files.set('/'+name,'public/'+name)
+for(const name of ['index.html','style.css','app.mjs','model.mjs','review.mjs','valley.png','gear.mjs','players.mjs','raid-log.mjs','share-report.mjs','forecast.mjs','predict-ui.mjs','items.mjs','extra.css','crest.svg'])files.set('/'+name,'public/'+name)
 const icons='layout-dashboard swords coins clapperboard smartphone settings plus chevron-down calendar-days users arrow-down-left arrow-up-right wallet chest chevron-right pencil download search x trash-2 upload video file-text play circle-check shield check clock-3 history rotate-ccw skip-back skip-forward scan-text folder-open list-filter chart-pie archive book-open menu ellipsis flag circle-help scroll-text arrow-left share-2'.split(' ')
 const sprite='<svg xmlns="http://www.w3.org/2000/svg">'+icons.map(i=>{
   const path='node_modules/lucide-static/icons/'+(i==='chest'?'package-open':i)+'.svg'
@@ -55,6 +60,13 @@ async function request(req,res){
       res.setHeader('Cache-Control','private,max-age=86400')
       return send(200,bytes,'image/jpeg')
     }
+    if(/^\/talent-icon\/\d{1,7}$/.test(path)){
+      try{
+        const bytes=await talentIcon(Number(path.split('/').pop()))
+        res.setHeader('Cache-Control','private,max-age=86400')
+        return send(200,bytes,'image/jpeg')
+      }catch{return send(404,{error:'暂无天赋图标'})}
+    }
     if(path==='/icons.svg')return send(200,sprite,'image/svg+xml')
     if(files.has(path)){
       const ext=path.split('.').pop()
@@ -77,19 +89,43 @@ async function request(req,res){
       if(/^\/api\/items\/[1-9]\d{0,6}$/.test(path))return send(200,await item(Number(path.split('/').pop())))
     }catch(e){return send(502,{error:e.status===404?'Wowhead 无限服没有该物品':'Wowhead 暂时无法访问，稍后重试'})}
   }
+  if(path==='/api/talents'&&req.method==='GET'){
+    try{return send(200,await talentCatalog())}catch{return send(502,{error:'Wowhead 天赋资料暂不可用'})}
+  }
   if(path==='/api/book'&&req.method==='GET'){
     const {rev,content}=current.get()
-    return send(200,{rev,role,book:req.headers['x-rev']===String(rev)?null:JSON.parse(content)})
+    return send(200,{rev,role,watch:local?watcher.status():undefined,book:req.headers['x-rev']===String(rev)?null:JSON.parse(content)})
+  }
+  if(path==='/api/watch'&&!local)return send(403,{error:'仅限开服电脑管理自动监听'})
+  if(path==='/api/watch'&&req.method==='GET')return send(200,watcher.status())
+  if(req.method==='GET'&&/^\/api\/replay\/[a-f0-9]{64}$/.test(path)){
+    const key=path.split('/').pop()
+    if(!JSON.parse(current.get().content).raids.some(r=>r.pulls?.some(p=>p.key===key)))return send(404,{error:'本场复盘未关联活动'})
+    const replay=db.prepare('SELECT data FROM replays WHERE key=?').get(key)
+    if(!replay)return send(404,{error:'本机缺少回放数据，请从团队总览补录日志'})
+    res.writeHead(200,{'Content-Type':'application/json','Content-Encoding':'gzip'})
+    return res.end(replay.data)
   }
   if(req.method!=='POST'||req.headers['content-type']!=='application/json'||role==='view')return send(403,{error:'当前连接仅可查看'})
+  const replay=path==='/api/replay'
+  if(replay&&!local)return send(403,{error:'请在开服电脑导入战斗日志'})
   const chunks=[]
   let size=0
   for await(const chunk of req){
     size+=chunk.length
-    if(size>8*1024*1024)return send(413,{error:'账本超过 8 MB，请导出存档'})
+    if(replay&&size>64*1024*1024)return send(413,{error:"单场复盘超过 64 MB"})
+    if(!replay&&size>8*1024*1024)return send(413,{error:'账本超过 8 MB，请导出存档'})
     chunks.push(chunk)
   }
-  const body=JSON.parse(Buffer.concat(chunks).toString())
+  const bytes=Buffer.concat(chunks)
+  const body=JSON.parse(bytes.toString())
+  if(path==='/api/watch')return send(200,await watcher.configure(body))
+  if(replay){
+    if(!Array.isArray(body.players)||!Array.isArray(body.enemies))throw Error('复盘数据无效')
+    const key=createHash('sha256').update(bytes).digest('hex')
+    db.prepare('INSERT INTO replays VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET created=excluded.created').run(key,Date.now(),gzipSync(bytes,{level:2}))
+    return send(200,{key})
+  }
   if(path==='/api/wcl'){
     if(!local)return send(403,{error:'仅限开服电脑连接 WCL'})
     return send(200,await wcl(body))
@@ -115,6 +151,8 @@ async function request(req,res){
   if(path==='/api/book'){
     validate(body.book)
     if(!save.run(JSON.stringify(body.book),body.rev).changes)return send(409,{error:'账目已被其他设备更新。本次未写入，请刷新后重新操作。'})
+    // Keep unfinished imports for a day. Remove stale, unreferenced previews on subsequent saves.
+    db.prepare("DELETE FROM replays WHERE created<? AND key NOT IN (SELECT json_extract(p.value,'$.key') FROM book, json_each(book.content,'$.raids') r, json_each(r.value,'$.pulls') p)").run(Date.now()-86400000)
     return send(200,{rev:body.rev+1})
   }
   if(local&&path==='/api/stop'&&body.stop===true){
@@ -149,7 +187,12 @@ http.createServer(handler).on('error',e=>{
   console.error(e.code==='EADDRINUSE'?'端口 '+port+' 已占用。本次未启动。请先关闭旧版账簿，或检查 http://127.0.0.1:'+port:e.message)
   process.exitCode=1
 }).listen(port,'127.0.0.1',()=>{
+  watcher.start()
   const url='http://127.0.0.1:'+port+'/'
+  if(process.argv.includes('--desktop')){
+    process.stdin.once('end',()=>{stopShare();process.exit(0)})
+    process.stdin.resume()
+  }
   console.log('远征账簿已启动 '+url+'  关闭此窗口将停止服务。')
   if(process.platform==='win32'&&process.argv.includes('--open')&&process.env.RAID_NO_OPEN!=='1'){
     const open=spawn('explorer.exe',[url],{stdio:'ignore',windowsHide:true})

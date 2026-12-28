@@ -25,6 +25,7 @@ try{
   const people=['凛冬','晚风听雨']
   const entries=people.map((name,i)=>({id:i+1,name,total:[192000,182400][i]}))
   const data=entries.map(({id})=>({sourceID:id,gear:profiles.fury.raid.parties[0].players[0].equipment.items.map((d,i)=>({slot:[0,1,2,14,4,8,9,5,6,7,10,11,12,13,15,16,17][i],id:i===14?17943:d.id,permanentEnchant:i===14?0:d.enchant}))}))
+  await p.click('nav [data-a=wcl]')
   await p.click('button[data-a=predict]:visible')
   await p.click('#predWcl summary')
   await p.fill('#pasteDps',JSON.stringify({fights:[{id:8,kill:true,name:'奥妮克希亚',startTime:0,endTime:192000}],table:{data:{entries:[...entries,{name:'演示其余成员',total:1920000,id:3}]}},events:{data}}))

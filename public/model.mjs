@@ -1,3 +1,4 @@
+import {validProfile} from './talent.mjs'
 import {forecast} from './forecast.mjs'
 export const quality=['普通','优秀','精良','史诗','传说']
 export const statuses=['已分配','待分配','入库','已分解']
@@ -13,6 +14,14 @@ export function validate(book){
     uid(r.id)
     assert(name(r.name)&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&Array.isArray(r.members)&&r.members.every(x=>name(x))&&Array.isArray(r.rows))
     assert(!r.fights||Array.isArray(r.fights))
+    if(r.pulls!==undefined){
+      assert(Array.isArray(r.pulls))
+      for(const p of r.pulls){
+        assert(name(p.id)&&name(p.boss)&&name(p.stamp)&&['击杀','未击杀','未结束'].includes(p.result))
+        assert(Number.isSafeInteger(p.start)&&Number.isSafeInteger(p.duration)&&p.duration>0&&typeof p.key==='string'&&/^[a-f0-9]{64}$/.test(p.key))
+        assert(Array.isArray(p.players)&&p.players.every(u=>name(u.person)&&Number.isFinite(u.actual)&&u.actual>=0))
+      }
+    }
     if(r.projections!==undefined){
       assert(Array.isArray(r.projections))
       for(const p of r.projections)forecast(p)
@@ -23,6 +32,7 @@ export function validate(book){
       const seen=new Set()
       for(const p of f.people){
         assert(name(p.person)&&!seen.has(p.person)&&Array.isArray(p.gear)&&p.gear.length>=17&&p.gear.length<=19)
+        if(p.profile!==undefined)assert(validProfile(p.profile))
         seen.add(p.person)
         for(const slot of p.gear)assert(Array.isArray(slot)&&slot.length===2&&slot.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=9999999))
       }

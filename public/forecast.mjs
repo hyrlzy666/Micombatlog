@@ -1,3 +1,4 @@
+import {wclTalents} from './talent.mjs'
 export const specs={balance:'平衡德',cat:'猫德',shadow:'暗牧',elemental:'元素萨',enhance:'增强萨',ret:'惩戒骑',hunter:'猎人',aff:'痛苦术',destruction:'毁灭术',demo:'恶魔术',arcane:'奥法',fire:'火法',frost:'冰法',arms:'武器战',fury:'狂暴战',combat:'战斗贼'}
 export const number=n=>Number(n.toFixed(2)).toLocaleString('zh-CN',{maximumFractionDigits:2})
 export const signed=n=>(n>0?'+':'')+number(n)
@@ -8,7 +9,7 @@ const name=s=>typeof s==='string'&&s.trim().length>0&&s.length<=80
 export function forecast(input){
  const {boss,duration,team,fixed=0,rows,source}=input
  if(!name(boss)||!pos(duration)||duration>7200||!pos(team)||!Number.isFinite(fixed)||fixed<0||fixed>=duration)throw Error('请核对首领、团队 DPS、击杀时长和固定耗时')
- if(!['WCL','录入'].includes(source)||!Array.isArray(rows)||!rows.length||rows.length>80)throw Error('至少完成一名团员的新旧配装对比')
+ if(!['WCL','录入','CombatLog'].includes(source)||!Array.isArray(rows)||!rows.length||rows.length>80)throw Error('至少完成一名团员的新旧配装对比')
  const seen=new Set()
  let covered=0
  const ranked=rows.map(r=>{
@@ -56,13 +57,16 @@ export function wclData(input,fightId){
  const combat=r.events?.data||[]
  const details=Object.values(r.playerDetails?.data?.playerDetails||{}).flat()
  const players=(data?.entries||[]).filter(e=>e.name&&e.total>0&&!['NPC','Pet'].includes(e.type)).map(e=>{
-  const gear=combat.find(c=>c.sourceID===e.id&&c.gear)?.gear||details.find(p=>p.id===e.id)?.combatantInfo?.gear||e.gear||[]
+  const info=combat.find(c=>c.sourceID===e.id)||{}
+  const detail=details.find(p=>p.id===e.id)?.combatantInfo
+  const gear=info.gear||detail?.gear||e.gear||[]
+  const talents=wclTalents(info)||wclTalents(detail)||wclTalents(e)
   const slots=Array.from({length:19},()=>[0,0,0])
   for(const [i,g] of gear.entries()){
    const slot=Number(g?.slot??i)
    if(g?.id>0&&slots[slot])slots[slot]=[Number(g.id),Number(g.itemLevel)||0,Number(g.permanentEnchant)||0]
   }
-  return {person:e.name,actual:e.total/duration,gear:slots}
+  return {person:e.name,actual:e.total/duration,gear:slots,...talents?{talents}:{}}
  })
  if(!players.length)throw Error('未找到该次击杀的 DamageDone 表')
  if(new Set(players.map(p=>p.person)).size!==players.length)throw Error('存在同名角色，请用带服务器名的明细录入')

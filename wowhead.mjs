@@ -30,6 +30,10 @@ async function load(id){
   const title=d.name.replace(/^\[|\]$/g,'')
   const desc=lines(d.tooltip)
   const item={id,name:/[\u4e00-\u9fff]/.test(title)?title:aliases[id]||title,title,icon:d.icon,quality:d.quality,level:Number(d.tooltip.match(/<!--ilvl-->(\d+)/)?.[1])||0,desc,fetched:Date.now()}
+  if(old?.localeSource==='wowhead-classic'&&old.title===title&&old.icon===d.icon&&item.name===title){
+   item.name=old.name
+   item.localeSource=old.localeSource
+  }
   const jpg=Buffer.from(await (await request('https://wow.zamimg.com/images/wow/icons/large/'+d.icon+'.jpg')).arrayBuffer())
   if(jpg[0]!==255||jpg[1]!==216||jpg.length>200000)throw Error('无效图标')
   await mkdir(base,{recursive:true})

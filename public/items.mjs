@@ -1,12 +1,48 @@
 import {quality} from './model.mjs'
+// Chinese client names for Forever items with English-only Wowhead tooltips.
+export const hyjalNames={
+ 278206:'唤梦者面甲',
+ 278513:'陨落王国腰带',
+ 278420:'无形低语长袍',
+ 278418:'窒息护手',
+ 279491:'雄鹿语者腰带',
+ 278430:'腐皮护手',
+ 279028:'守望者的腐化肩铠',
+ 278474:'哀悼腿甲',
+ 279029:'哨兵的腐化肩铠',
+ 278250:'孢子绽放护腕',
+ 278239:'逝命护手',
+ 279489:'唤星者腰索',
+ 278254:'陨落守卫裹足',
+ 278546:'震击之种护符',
+ 18203:'艾斯卡达尔的右爪',
+ 278304:'二元棱镜',
+ 278311:'终光之戒',
+ 279517:'冰霜巨人腰带',
+ 278318:'坚忍信仰头饰',
+ 278316:'霜步战靴',
+ 279040:'守望者的腐化鞋子',
+ 278390:'猎神者之握',
+ 279042:'先驱的腐化鞋子',
+ 278506:'根与星之戒',
+ 278460:'狂野庭院神像',
+ 278441:'无梦之空护肩',
+ 278476:'鳞片树皮',
+ 278427:'世界之脊巨锤',
+ 278487:'荒野之神的恩宠',
+ 279482:'恶性晋升披肩',
+ 279025:'哨兵的腐化胸甲'
+}
+const hyjalIds=new Map(Object.entries(hyjalNames).map(([id,name])=>[name,+id]))
 export function createItems({$,esc,api,icon}){
  const known=new Map(),requests=new Map()
- const remember=d=>{known.set(d.id,d);return d}
+ const remember=d=>{if(hyjalNames[d.id])d.name=hyjalNames[d.id];known.set(d.id,d);return d}
  const url=id=>'https://www.wowhead.com/forever/cn/item='+id
  const clean=s=>s.trim().replace(/^\[|\]$/g,'').toLowerCase()
  function resolve(value){
    const s=clean(value),m=s.match(/^(?:#|item:|https?:\/\/(?:www\.)?wowhead\.com\/forever\/(?:cn\/)?item=)?(\d{1,7})(?:$|\/|:|\?)/)||s.match(/\|hitem:(\d{1,7}):/)
    if(m)return +m[1]
+   if(hyjalIds.has(s))return hyjalIds.get(s)
    const hits=[...known.values()].filter(d=>[d.name,d.title].some(x=>clean(x)===s))
    return hits.length===1?hits[0].id:0
  }
@@ -48,7 +84,7 @@ export function createItems({$,esc,api,icon}){
    const rect=el.getBoundingClientRect()
    tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,rect.right+12)+'px'
    tip.style.top=Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,rect.top))+'px'
-  },1000)
+  },el.closest('.homeDrops, #homeGear')?500:1000)
  })
  document.addEventListener('pointerout',e=>{if(hoverTarget&&!hoverTarget.contains(e.relatedTarget))hide()})
  document.addEventListener('click',hide);window.addEventListener('scroll',hide,true)

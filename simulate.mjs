@@ -80,7 +80,7 @@ export async function simulate(body){
   path=await mkdtemp(join(tmpdir(),'raid-sim-'))
   const a=await run(before,path),b=await run(after,path)
   const uncertainty=1.96*Math.hypot(a.stdev/a.avg,b.stdev/b.avg)/Math.sqrt(before.simOptions.iterations)
-  return {before:a.avg,after:b.avg,upgrade,uncertainty,method:'Forever 1.0.136 · '+specs[body.spec]+' · '+(body.usePreset?'预设装备':body.origin==='WCL'?'WCL 配装':'日志配装')+(body.talents?' · 自填天赋':' · 预设天赋')}
+  return {before:a.avg,after:b.avg,upgrade,uncertainty,method:'Forever 1.0.136 · '+specs[body.spec]+' · '+(body.usePreset?'预设装备':body.origin==='WCL'?'WCL 配装':'日志配装')+(body.talents?' · '+(['日志','WCL'].includes(body.talentSource)?body.talentSource:'自填')+'天赋':' · 预设天赋')}
  }catch{throw Error('跑分未完成，请核对装备、天赋和专精，或改用 WoWSimsCN 网页结果')}
  finally{running=false;if(path)await rm(path,{recursive:true,force:true})}
 }

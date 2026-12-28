@@ -1,5 +1,7 @@
+import {readProfile,buildTalents} from './talent.mjs'
+
 // Keep only encounter byte offsets during indexing. Parse one pull at a time.
-const stamp=/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(\d\d?):(\d\d):(\d\d)(?:\.(\d+))?\s+/
+const stamp=/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(\d\d?):(\d\d):(\d\d)(?:\.(\d+))?(?:[+-]\d{1,2}(?::?\d\d)?)?\s+/
 function time(line){
  const m=stamp.exec(line)
  if(!m)return NaN
@@ -27,7 +29,7 @@ export async function indexLog(file,progress=()=>{}){
   const a=fields(line.replace(stamp,''))
   if(a[0]==='ENCOUNTER_START'){
    finish(offset,t,'未结束')
-   open={offset,start:t,id:a[1],boss:a[2]||'未知首领',stamp:line.match(stamp)[0].trim().split('.')[0]}
+   open={offset,start:t,id:a[1],boss:a[2]||'未知首领',stamp:line.match(stamp)[0].trim().split('.')[0].replace(/[+-]\d+(?::\d+)?$/,'')}
   }else if(a[0]==='ENCOUNTER_END'&&open?.id===a[1])finish(end,t,a[5]==='1'?'击杀':'未击杀')
  }
  let last=''
@@ -81,18 +83,112 @@ export function inferClass(casts){
  return first&&first[1]>(second?.[1]||0)?first[0]:null
 }
 const sample=/^(?:SWING_DAMAGE(?:_LANDED)?|SPELL_(?:CAST_SUCCESS|(?:PERIODIC_)?(?:DAMAGE|HEAL|ENERGIZE|DRAIN))|DAMAGE_SHIELD|RANGE_DAMAGE|ENVIRONMENTAL_DAMAGE)$/
-export async function readPull(file,pull){
+// Forever v22: after equipment, a flat list of (caster GUID, spell, stacks).
+// Keep only spell IDs and the temporary enchant field of each weapon.
+export function readPreparation(raw){
+ const profile=readProfile(raw)
+ if(!profile)return
+ const match=raw.match(/\[\s*(\(\d+,\d+,\([^\[\]]*)\],\[([^\[\]]*)\]/)
+ if(!match)return
+ const items=[...match[1].matchAll(/\((\d+),\d+,\(([^()]*)\),\([^()]*\),\([^()]*\)\)/g)]
+ if(items.length<17||items.length>19)return
+ const hands=items.slice(15,17).map(([,item,enchants])=>{
+  if(!Number(item))return null
+  const temp=enchants.split(',')[1]||'0'
+  return /^\d+$/.test(temp)?Number(temp):-1
+ })
+ const a=match[2]?match[2].split(','):[]
+ if(a.length%3)return
+ const auras=new Set()
+ for(let i=0;i<a.length;i+=3){
+  if(!a[i]||!/^\d{1,7}$/.test(a[i+1])||!/^\d+$/.test(a[i+2]))return
+  auras.add(+a[i+1])
+ }
+ const {cls,points,unknown}=buildTalents(profile.talents)
+ const major=points.indexOf(Math.max(...points))
+ const tree=cls&&!unknown.length&&points.filter(n=>n===points[major]).length===1?major:null
+ return {auras:[...auras],hands,cls,tree}
+}
+
+// A totem may already be active at pull. Only read ownership evidence here,
+// never import pre-pull amounts, casts or positions.
+export const ownerLookback=2*1024*1024
+const companion=id=>/^(Pet|Creature)-/.test(id)
+export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,pull.offset-ownerLookback),pull.offset)){
  const units=new Map(),events=[],deaths=[],lastHit=new Map(),incoming=new Map()
+ const preparations=new Map(),shields=new Map()
+ const owners=new Map(),summoners=new Map(),pets=new Map()
+ function bind(id,parent){
+  if(!companion(id)||!(parent?.startsWith('Player-')||companion(parent)))return
+  // Conflicting evidence must never silently move output to a different player.
+  owners.set(id,owners.has(id)&&owners.get(id)!==parent?null:parent)
+ }
+ function summon(a){
+  bind(a[5],a[1])
+  if(a[1]?.startsWith('Player-')&&a[2]&&a[2]!=='nil')summoners.set(a[1],a[2])
+ }
+ function ownerId(id){
+  const seen=new Set()
+  while(companion(id)&&!seen.has(id)){
+   seen.add(id)
+   id=owners.get(id)
+  }
+  return id?.startsWith('Player-')?id:null
+ }
+ function pet(id,name){
+  if(!pets.has(id))pets.set(id,{name:name&&name!=='nil'?name:'宠物',output:[],rawMelee:[]})
+  return pets.get(id)
+ }
+ for(const s of (await before.text()).split('\n')){
+  if(!s.includes('SPELL_SUMMON,')&&!s.includes('Pet-'))continue
+  if(!(time(s)<=pull.start))continue
+  const a=fields(s.replace(stamp,'').trimEnd())
+  if(a[0]==='SPELL_SUMMON')summon(a)
+  else if(sample.test(a[0])){
+   const k=a[0].startsWith('SWING_')?9:12
+   if(a[k]===a[1]||a[k]===a[5])bind(a[k],a[k+1])
+  }
+ }
  let hasLanded=false
  function unit(id,name){
   if(!id||!name||name==='nil'||!(/^(Player|Creature|Vehicle)-/.test(id)))return
   if(!units.has(id))units.set(id,{id,name,player:id.startsWith('Player-'),points:[],casts:[],deaths:[],max:0})
   return units.get(id)
  }
+ function received(id,e){
+  if(!incoming.has(id))incoming.set(id,[])
+  const list=incoming.get(id)
+  while(list.length&&list[0].t<e.t-10000)list.shift()
+  list.push(e)
+ }
+ function absorb(a,t){
+  // SPELL_ABSORBED starts with the attacker. Spell attacks have an extra
+  // (spell ID, name, school) before the shield owner's four unit fields.
+  const i=a[9]?.startsWith('Player-')||companion(a[9])?9:12
+  const sourceId=a[i],source=a[i+1],spellId=Number(a[i+4]),spell=a[i+5]
+  const amount=Number(a[i+7])
+  if(!a[5]?.startsWith('Player-')||!(sourceId?.startsWith('Player-')||companion(sourceId))||!source||source==='nil')return
+  if(!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(spellId)||spellId<=0||!spell)return
+  // Count only the actual absorbed amount, never the incoming attack's
+  // original size, the absorption field of a damage event or the aura cast.
+  if(!shields.has(sourceId))shields.set(sourceId,{source,output:[]})
+  shields.get(sourceId).output.push([t,1,amount,0,spell,true])
+  received(a[5],{t,spell,spellId,source,sourceId,heal:true,absorb:true,amount,excess:0,hp:null})
+ }
  function line(s){
   const t=time(s)-pull.start
   if(!(t>=0&&t<=pull.duration))return
   const raw=s.replace(stamp,''),kind=raw.split(',',1)[0]
+  if(kind==='COMBATANT_INFO'){
+   const id=raw.split(',',2)[1]
+   if(id?.startsWith('Player-')&&!preparations.has(id)){
+    const prep=readPreparation(raw)
+    if(prep)preparations.set(id,prep)
+   }
+   return
+  }
+  if(kind==='SPELL_ABSORBED')return absorb(fields(raw.trimEnd()),t)
+  if(kind==='SPELL_SUMMON')return summon(fields(raw.trimEnd()))
   if(!sample.test(kind)&&!['UNIT_DIED','SPELL_CAST_START','SPELL_INTERRUPT','SPELL_RESURRECT'].includes(kind))return
   const a=fields(raw.trimEnd())
   const src=unit(a[1],a[2]),dst=unit(a[5],a[6])
@@ -111,8 +207,21 @@ export async function readPull(file,pull){
   // The advanced block identifies its owner explicitly. It may refer to either side.
   const env=kind==='ENVIRONMENTAL_DAMAGE',swing=kind.startsWith('SWING_')
   const k=swing?9:env?(a[9]===a[5]?9:10):12
+  if(sample.test(kind)&&(a[k]===a[1]||a[k]===a[5]))bind(a[k],a[k+1])
   const heal=kind==='SPELL_HEAL'||kind==='SPELL_PERIODIC_HEAL'
   if(kind==='SWING_DAMAGE_LANDED')hasLanded=true
+  if((src?.player||companion(a[1]))&&dst&&(heal?dst.player:!dst.player&&(hit.test(kind)||kind==='SWING_DAMAGE'))){
+   const i=k+(a[k]===a[5]||a[k]===a[1]?19:0)
+   const amount=Number(a[i]),excess=Math.min(amount,Math.max(0,Number(a[i+2])||0))
+   if(Number.isSafeInteger(amount)&&amount>0&&Number.isSafeInteger(excess)){
+    // Time, metric (0 damage, 1 healing), effective amount, overhealing, spell.
+    const key=kind==='SWING_DAMAGE'?'rawMelee':'output'
+    const actor=src?.player?src:pet(a[1],a[2])
+    if(kind==='SWING_DAMAGE_LANDED'&&!src?.player)actor.landed=true
+    actor[key]??=[]
+    actor[key].push([t,heal?1:0,amount-excess,heal?excess:0,swing?'近战攻击':a[10]||'未知技能'])
+   }
+  }
   if(dst?.player&&(heal||hit.test(kind)||kind==='SWING_DAMAGE')){
    // Version 22 has a 19-field unit block, then amount, original amount and excess.
    // Environmental damage can put the hazard name after the unit block.
@@ -125,10 +234,7 @@ export async function readPull(file,pull){
    const amount=Number(a[start]),excess=Math.max(0,Number(a[start+2])||0)
    if(Number.isSafeInteger(amount)&&amount>=0){
     const hp=block&&a[k]===dst.id&&+a[k+3]>0&&+a[k+2]>=0?+a[k+2]:null
-    if(!incoming.has(dst.id))incoming.set(dst.id,[])
-    const list=incoming.get(dst.id)
-    while(list.length&&list[0].t<t-10000)list.shift()
-    list.push({t,spell,spellId,source,sourceId:a[1],heal,amount,excess,hp,rawSwing:kind==='SWING_DAMAGE'})
+    received(dst.id,{t,spell,spellId,source,sourceId:a[1],heal,amount,excess,hp,rawSwing:kind==='SWING_DAMAGE'})
    }
   }
   if(!sample.test(kind)||a.length<k+19)return
@@ -148,9 +254,48 @@ export async function readPull(file,pull){
   for(const l of lines)line(l)
  }
  if(tail)line(tail)
+ // A short wipe may end before everyone appears in a combat event.
+ if([...preparations.keys()].some(id=>!units.has(id))){
+  if(!roster.length){
+   const {readFights}=await import('./gear.mjs')
+   roster=(await readFights(file)).players
+  }
+  for(const {guid,name,alias} of roster)if(preparations.has(guid))unit(guid,name||alias)
+ }
+ // Preserve the order of existing replay actors (also used for raid aliases).
+ for(const [id,{source,output}] of shields){
+  const owner=companion(id)?pet(id,source):unit(id,source)
+  owner.output=(owner.output||[]).concat(output)
+ }
+ // Resolve after the last event: the first owner block can follow the first hit.
+ // Keep the pet name in slot 7, leaving slot 6 for actual shield absorption.
+ const credited=new Map()
+ for(const [id,p] of pets){
+  const parent=ownerId(id)
+  if(!parent)continue
+  const known=roster.find(u=>u.guid===parent)
+  const owner=units.get(parent)||unit(parent,summoners.get(parent)||known?.name||known?.alias)
+  if(!owner)continue
+  credited.set(id,parent)
+  owner.output??=[]
+  if(!p.landed)p.output=p.output.concat(p.rawMelee)
+  for(const e of p.output){
+   e[5]??=false
+   e[6]=p.name
+   owner.output.push(e)
+  }
+ }
  const byTime=(a,b)=>a.t-b.t
  // In logs with paired melee events only the LANDED copy describes the victim.
- for(const d of deaths)d.recent=d.recent.filter(e=>!hasLanded||!e.rawSwing).sort(byTime)
+ for(const d of deaths)d.recent=d.recent.filter(e=>{
+  if(hasLanded&&e.rawSwing)return false
+  if(e.heal&&companion(e.sourceId)){
+   const parent=credited.get(e.sourceId)
+   if(parent)e.petOwnerId=parent
+   else if(e.absorb)return false
+  }
+  return true
+ }).sort(byTime)
  const players=[],enemies=[]
  for(const u of units.values()){
   u.points.sort(byTime);u.casts.sort(byTime);u.deaths.sort(byTime)
@@ -159,15 +304,22 @@ export async function readPull(file,pull){
   else if(u.points.length||u.casts.length)enemies.push(u)
  }
  enemies.sort((a,b)=>b.max-a.max||b.casts.length-a.casts.length)
- const main=enemies.find(e=>e.name===pull.boss)
- const focus=main?[main]:enemies.filter(e=>e.max>=enemies[0].max*.25).slice(0,4)
+ const opponents=enemies.filter(e=>!ownerId(e.id))
+ const main=opponents.find(e=>e.name===pull.boss)
+ const focus=main?[main]:opponents.filter(e=>e.max>=opponents[0].max*.25).slice(0,4)
  for(const p of players){
+  if(preparations.has(p.id))p.preparation=preparations.get(p.id)
+  p.output??=[]
+  if(!hasLanded&&p.rawMelee)p.output=p.output.concat(p.rawMelee)
+  delete p.rawMelee
+  p.output.sort((a,b)=>a[0]-b[0])
+  p.damage=p.output.reduce((sum,[,kind,value])=>sum+(kind===0?value:0),0)
   p.classKey=inferClass(p.casts)
   const short=p.name.split('-')[0]
   p.label=players.some(o=>o!==p&&o.name.split('-')[0]===short)?p.name:short
  }
  for(const n of enemies)n.label=n.name
- return {players,enemies,focus:focus.map(e=>e.id),events:events.sort(byTime),deaths:deaths.sort(byTime)}
+ return {players,enemies,focus:focus.map(e=>e.id),events:events.sort(byTime),deaths:deaths.sort(byTime),includesAbsorbs:true,includesPets:true}
 }
 
 export function indexAt(list,t){

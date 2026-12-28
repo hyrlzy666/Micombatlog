@@ -3,7 +3,7 @@ import {createItems} from './items.mjs'
 import {createPlayers} from './players.mjs'
 import {predictionDialog,predictionPanel} from './predict-ui.mjs'
 import {shareReport} from './share-report.mjs'
-import {importBG} from './bg-ui.mjs'
+import {importRaid} from './raid-log.mjs'
 import {setupReview} from './review.mjs'
 import {setupReplay} from './replay.mjs'
 const $=s=>document.querySelector(s), dlg=$('dialog')
@@ -30,17 +30,21 @@ demo.raids[0].fights=['20:55:00','21:26:00'].map((stamp,i)=>({
  }[j]||[0,0]))}]
 }))
 let book,rev=-1,role,tab='home',rid=localStorage.raid||'',all=false,query='',filter='',busy=false,toastTimer,review
+let watch
 const token=location.hash.slice(1)||localStorage.key||''
 if(location.hash){localStorage.key=token;history.replaceState(null,'',location.pathname+location.search)}
 const pageName=()=>new URLSearchParams(location.search).get('page')
-const pageTab=()=>['history','replay'].includes(pageName())?pageName():'home'
+const linkedTabs=['history','replay','gear','wcl','loot','players','money','review']
+const pageTab=()=>linkedTabs.includes(pageName())?pageName():'home'
+const linkedRaid=()=>new URLSearchParams(location.search).get('raid')
 tab=pageTab()
+if(linkedRaid())rid=linkedRaid()
 const sample=()=>!book.raids.length
 const source=()=>sample()?demo:book
 const raid=()=>source().raids.find(r=>r.id===rid)||source().raids[0]
 const can=()=>role!=='view'
 const entries=()=> (all?source().raids:[raid()]).flatMap(r=>r.rows.map(e=>({...e,raid:r.name,date:r.date,rid:r.id})))
-const nav=[['history','history','活动记录'],['home','layout-dashboard','团队总览'],['loot','swords','装备掉落'],['money','coins','金币流水'],['players','users','团员账本'],['review','clapperboard','复盘导入'],['replay','play','战斗复盘']]
+const nav=[['history','history','活动记录'],['home','layout-dashboard','团队总览'],['loot','swords','装备掉落'],['money','coins','金币流水'],['players','users','团员账本'],['review','clapperboard','复盘导入'],['replay','play','战斗复盘'],['wcl','chart-pie','WCL 跑分']]
 function toast(s){if(dlg.open){const err=$('#error');err.textContent=s;err.hidden=false;err.scrollIntoView({block:'nearest'});return}clearTimeout(toastTimer);$('#toast').textContent=s;$('#toast').className='show';toastTimer=setTimeout(()=>$('#toast').className='',4200)}
 async function api(path,data,signal){
  const r=await fetch('/api/'+path,{signal,method:data?'POST':'GET',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Rev':String(rev)},body:data?JSON.stringify(data):null})
@@ -53,13 +57,22 @@ async function sync(){
  try{
    const last=rev,d=await api('book')
    if(busy||dlg.open||last!==rev)return
-   role=d.role
+   role=d.role;watch=d.watch
    if(d.book){
      const had=!!book
      book=d.book;rev=d.rev
      if(!had||!source().raids.some(r=>r.id===rid)){if(had)review.reset();rid=raid().id}
-     render();if(had)toast('已同步其他设备的修改')
+     const loot=had&&watch?.lastLoot?.rev>last&&book.raids.some(r=>r.id===watch.lastLoot.raid)
+     const imported=had&&watch?.last?.rev>last&&book.raids.some(r=>r.id===watch.last.raid)
+     const target=imported?watch.last.raid:loot?watch.lastLoot.raid:''
+     if(target&&!all&&!['history','review'].includes(tab)&&rid!==target){
+      rid=target;localStorage.raid=rid;review.reset()
+      const url=new URL(location.href)
+      url.searchParams.set('raid',rid);history.replaceState(null,'',url)
+     }
+     render();if(had)toast(loot?'已同步掉落 · '+(watch.lastLoot.boss||'来源待核对')+' · '+watch.lastLoot.name:imported?'已自动导入 · '+watch.last.boss+' · '+watch.last.outcome:'已同步其他设备的修改')
    }
+   paintWatch()
    $('#offline')?.remove()
  }catch(e){
    if(!book)$('#page').innerHTML='<div class="empty">'+esc(e.message)+' · 请确认电脑端服务已开启</div>'
@@ -80,31 +93,39 @@ async function commit(change,real=false,after=()=>{}){
  }catch(e){toast(e.message);return false}finally{busy=false}
 }
 function go(t){
- const name=['history','replay'].includes(t)?t:'home'
- if(name!==pageTab()){
+ const name=linkedTabs.includes(t)?t:'home'
+ if(name!==pageTab()||name!=='history'&&linkedRaid()!==rid){
   const url=new URL(location.href)
+  url.searchParams.delete('view')
+  if(name!=='history')url.searchParams.set('raid',rid)
+  else url.searchParams.delete('raid')
   if(name!=='home')url.searchParams.set('page',name)
   else url.searchParams.delete('page')
   history.pushState(null,'',url)
  }
- tab=t;query=filter='';if(tab==='review')all=false;render();scrollTo(0,0)
+ tab=t;query=filter='';if(['review','replay','gear','wcl'].includes(tab))all=false;render();scrollTo(0,0)
 }
 window.addEventListener('popstate',()=>{
  dlg.close()
  tab=pageTab()
+ if(tab!=='history'){
+  all=false
+  if(linkedRaid()&&linkedRaid()!==rid){rid=linkedRaid();review?.reset()}
+ }
  if(book)go(tab)
 })
 function choose(id){
  const before=rid
  all=id==='all';if(!all){rid=id;localStorage.raid=id}
  if(before!==rid)review.reset()
- go(tab==='history'||(all&&tab==='review')?'home':tab)
+ go(tab==='history'||(all&&['review','gear','wcl','replay'].includes(tab))?'home':tab)
 }
 function render(){
  const r=raid(),d=source()
- $('header').innerHTML=`<div class="wrap bar"><button class="brand" data-a="home"><img src="/crest.svg">远征账簿</button><nav>${nav.map(([k,i,l])=>btn(k,i,l,tab===k?'active':'')).join('')}</nav><div class="tools">${role==='host'?btn('share','smartphone','<span>手机连接</span>','ghost','手机连接'):''}<i></i>${btn('settings','settings','','ghost','账本设置与导出')}</div></div>`
+ const activeTab=tab==='gear'?'players':tab
+ $('header').innerHTML=`<div class="wrap bar"><button class="brand" data-a="home"><img src="/crest.svg">远征账簿</button><nav>${nav.map(([k,i,l],index)=>btn(k,i,'<span class="navFull">'+l+'</span><span class="navShort">'+['活动','总览','掉落','流水','团员','导入','复盘','跑分'][index]+'</span>',activeTab===k?'active':'',l)).join('')}</nav><div class="tools">${role==='host'?btn('share','smartphone','<span>手机连接</span>','ghost','手机连接'):''}<i></i>${btn('settings','settings','','ghost','账本设置与导出')}</div></div>`
  const home=tab==='home',archive=tab==='history'
- replay.show(tab==='replay')
+ replay.show(tab==='replay',r)
  if(tab==='replay'){
   review.pause();$('#review').hidden=true
   $('#summary').replaceChildren();$('#page').replaceChildren()
@@ -114,15 +135,25 @@ function render(){
  $('#summary').innerHTML=`<div class="hero ${home?'':'compact'}"><div><div class="eyebrow">${icon('shield')}${esc(sample()&&book.guild!=='我的公会'?book.guild:d.guild)}<b>·</b>固定团 ${sample()?'<em>演示数据</em>':''}${!can()?'<em>只读</em>':''}</div>
  <h1>${archive?heading:`<button data-a="switch">${esc(heading)}${icon('chevron-down')}</button>${can()&&!all?btn('editRaid','pencil','','ghost','编辑活动与参团名单'):''}`}</h1>
  <div class="meta">${icon('calendar-days')}${all||archive?d.raids.length+' 场活动':r.date.replaceAll('-','.')}${!all&&!archive?'<i></i>'+icon('users')+(r.members.length?r.members.length+' 人参团':'未录入名单'):''}</div></div>
- <div class="actions">${home&&can()?btn('report','download','分享战报','glass'):''}${archive?btn('pick/all','archive','全部活动 · 合并统计','glass'):btn('history','history','活动记录','glass')}${can()?btn('new','plus','新建活动','primary'):''}</div></div>
+ <div class="actions">${home&&!all&&role==='host'?btn('raidImport','upload','导入 CombatLog','primary'):''}${home&&can()?btn('report','download','分享战报','glass'):''}${archive?btn('pick/all','archive','全部活动 · 合并统计','glass'):btn('history','history','活动记录','glass')}${can()?btn('new','plus','新建活动',home&&!all?'glass':'primary'):''}</div></div>
  ${!archive&&(home||all)?metrics(stats(entries()),all):''}`
+ if(home&&role==='host'){
+  $('#summary .hero').insertAdjacentHTML('afterend','<div id="combatWatch"></div>')
+  paintWatch()
+ }
  $('#review').hidden=tab!=='review'
  if(tab!=='review')review.pause()
  if(archive){renderHistory(d.raids);return}
+ if(tab==='gear'){players.renderGear();return}
+ if(tab==='wcl'){$('#page').innerHTML=predictionPanel(r,{esc,can,btn,icon});return}
  if(tab==='players'){players.render();return}
- $('#page').innerHTML=home?`<div class="grid">${panel('loot')}${panel('money')}</div>${all?'':predictionPanel(r,{esc,can,btn,icon})}`:tab==='review'?'':panel(tab,true)
+ if(home&&!all&&r.fights?.length){
+  $('#summary .meta').insertAdjacentHTML('beforeend','<i></i>'+btn('jumpGear','shield','全团初始装备','gearJump'))
+ }
+ $('#page').innerHTML=home?`<div class="grid">${panel('loot')}${panel('money')}</div>${!all&&r.fights?.length?'<div id="homeGear"></div>':''}`:tab==='review'?'':panel(tab,true)
  items.hydrate()
- if(tab==='review'){$('.bgLaunch').hidden=!can();review.refresh()}
+ if($('#homeGear'))players.renderGear($('#homeGear'))
+ if(tab==='review')review.refresh()
  else if(!home){$('#q').value=query;$('#q').oninput=e=>{query=e.target.value;list()};$('#filter').onchange=e=>{filter=e.target.value;list()};list()}
 }
 function metrics(t,combined){
@@ -171,7 +202,7 @@ function panel(k,full=false){
  const loot=k==='loot',title=loot?'装备掉落':'金币流水',rows=entries().filter(e=>(e.kind==='loot')===loot&&(full||e.scope!=='personal'))
  const tools=can()&&!all?btn(loot?'addloot':'addmoney','plus',loot?'记掉落':'记收支','small'):''
  return `<section class="panel ${k}"><div class="panelhead"><h2>${icon(loot?'swords':'coins')}${title}<span class="count">${rows.length}</span></h2><div class="actions">${full?btn('csv','download','','ghost','导出筛选结果'):''}${tools}</div></div>
- ${full?`<div class="filters"><div>${icon('search')}<input id="q" placeholder="搜索${loot?'装备、首领、成员':'项目、经手人'}或备注"></div><select id="filter"><option value="">全部${loot?'状态':'类型'}</option>${opts(loot?statuses:['收入','支出'],filter)}</select></div><div id="results"></div>`:table(k,rows.slice(0,5),false)+`<button class="more" data-a="${k}">查看全部${title}${icon('chevron-right')}</button>`}</section>`
+ ${full?`<div class="filters"><div>${icon('search')}<input id="q" placeholder="搜索${loot?'装备、首领、成员':'项目、经手人'}或备注"></div><select id="filter"><option value="">全部${loot?'状态':'类型'}</option>${opts(loot?statuses:['收入','支出'],filter)}</select></div><div id="results"></div>`:(loot?'<div class="homeDrops">'+table(k,rows,false)+'</div>':table(k,rows.slice(0,5),false))+`<button class="more" data-a="${k}">查看全部${title}${icon('chevron-right')}</button>`}</section>`
 }
 function filtered(){
  return entries().filter(e=>(tab==='loot')===(e.kind==='loot')&&(!filter||filter===(e.status||(e.kind==='in'?'收入':'支出')))&&[e.name,e.person,e.boss,e.note,e.raid,e.date,e.itemId].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
@@ -275,11 +306,39 @@ function csv(rows){
 function exportRows(data){
  download('远征账簿-'+today()+'.csv','\ufeff'+data.map(row=>row.map(x=>'"'+String(x??'').replace(/^(?=\s*[=+@-])/,"'").replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8')
 }
+function paintWatch(){
+ const box=$('#combatWatch')
+ if(!box||!watch)return
+ const {enabled,error,message,file,last,chatFile,lootCount}=watch
+ const chat=chatFile?'已发现聊天日志 · 掉落 '+lootCount+' 件':'等待 WoWChatLog · 插件进团本自动开启，或手动 /chatlog'
+ const detail=enabled?(error||[message,file,chat,last&&('上次导入 · '+last.boss+' · '+last.outcome)].filter(Boolean).join('　')):'监听战斗和聊天日志，自动更新活动、掉落与复盘'
+ const html=`<b class="${error?'red':enabled?'green':''}"><i></i>${enabled?'监听中':'自动监听'}</b><span>${esc(detail)}</span>${btn('watch','settings',enabled?'监听设置':'开启监听','small')}`
+ if(box.innerHTML!==html)box.innerHTML=html
+}
+async function watchSettings(){
+ watch=await api('watch')
+ const {enabled,dir,target,message,file,last,count,chatFile,lootCount,lastLoot}=watch
+ const missing=target&&!book.raids.some(r=>r.id===target)
+ modal('自动监听战斗与聊天日志',`<div class="watchForm">
+  <p class="${watch.error?'red':''}">${esc(message)}${enabled&&file?' · '+esc(file):''}</p>
+  ${enabled?`<p>${chatFile?esc(chatFile)+' · 自动记录 '+lootCount+' 件掉落':'等待 WoWChatLog.txt · 尚未发现聊天日志'}${lastLoot?'<br>最近掉落 · '+esc(lastLoot.boss||'来源待核对')+' · '+esc(lastLoot.name):''}</p>`:''}
+  ${last?`<p>已导入 ${count} 场 · 最近一次为 ${esc(last.name)} / ${esc(last.boss)} · ${esc(last.outcome)}</p>`:''}
+  <label>本机日志文件夹<input name="dir" required value="${esc(dir)}" placeholder="D:\\World of Warcraft\\_forever_\\Logs" autocomplete="off"></label>
+  <label>关联活动<select name="target"><option value="">自动匹配 · 按开战日期和副本归档</option>${book.raids.map(r=>`<option value="${r.id}" ${target===r.id?'selected':''}>${r.date} · ${esc(r.name)}</option>`).join('')}</select></label>
+  ${missing?'<p class="red">原活动已删除，请重新选择。</p>':''}
+  <p>启用 RaidLedger 游戏插件后，进团本自动开启两份日志，离本自动停止。输入 /rll 查看状态。未安装插件时，请开启高级战斗日志，再用 /combatlog 和 /chatlog 开始记录。已开启时请勿重复输入。</p>
+  <p>首次开启监听或更换目录会跳过旧记录。指定活动后，后续战斗持续归入该活动。</p>
+  <p>请先取得团员许可。仅在本机识别拾取消息和团长清单，不保存普通聊天。击杀附近的装备自动关联首领，拾取人记入备注，归属默认为待分配。</p>
+ </div>`,async d=>{
+  watch=await api('watch',{enabled:true,dir:d.dir.replace(/^"|"$/g,''),target:d.target})
+  dlg.close();paintWatch();toast('已开启自动监听')
+ },enabled?'保存设置':'开启监听',enabled?btn('watchStop','x','停止监听','danger'):'')
+}
 function settings(){
- modal('账本设置',`<p>${sample()?'演示账目仅在本页有效，新建活动后开始正式记账。':'数据保存在开服电脑的 RaidLedger/data 目录。'} 1 G = 100 银 = 10,000 铜。</p>
- ${group('导出与备份','<div class="stack">'+(can()?btn('report','download','分享离线战报','small'):'')+btn('allcsv','download','导出全部明细 CSV','glass')+(!sample()?btn('backup','archive','备份完整账本 JSON','glass'):'')+(role==='host'?'<label class="file">'+icon('upload')+' 从 JSON 恢复账本<input id="restore" type="file" accept=".json"></label>':'')+'</div>')}
+ modal('账本设置',`<p>${sample()?'演示账目仅在本页有效，新建活动后开始正式记账。':'数据保存在开服电脑的 data 目录。使用桌面版时，可右键托盘图标打开数据目录。'} 1 G = 100 银 = 10,000 铜。</p>
+ ${group('导出与备份','<div class="stack">'+(can()?btn('report','download','分享离线战报','small'):'')+btn('allcsv','download','导出全部明细 CSV','glass')+(!sample()?btn('backup','archive','备份账本 JSON（不含回放本体）','glass'):'')+(role==='host'?'<label class="file">'+icon('upload')+' 从 JSON 恢复账本<input id="restore" type="file" accept=".json"></label>':'')+'</div>')}
  ${group('关于远征账簿','<p>用于固定团内部复盘与公会记账。请先取得相关成员许可。仅在发起识别时向电脑上的 Codex 发送选定画面或文字，由登录的 ChatGPT 账号模型处理。保存账目时包含关联的录像文件名和时间点。请勿公开含其他玩家信息的备份或访问链接。</p>')}
- ${role==='host'?btn('shutdown','x','停止本机服务','danger'):''}`)
+ ${role==='host'?btn('watch','settings','自动监听战斗与聊天日志','glass')+btn('shutdown','x','停止本机服务','danger'):''}`)
  if($('#restore'))$('#restore').onchange=async e=>{
   try{const file=e.target.files[0];if(!file)return
    const data=JSON.parse(await file.text());validate(data)
@@ -301,6 +360,8 @@ document.addEventListener('click',async ev=>{
  const [k,id,row]=a.split('/')
  try{
  if(nav.some(([t])=>t===a))go(a)
+ else if(k==='gear'&&!all)go('gear')
+ else if(k==='jumpGear'){$('#gearStart').click();$('#homeGear').scrollIntoView({block:'start'})}
  else if(k==='close')dlg.close()
  else if(k==='switch')switcher()
  else if(k==='pick'){dlg.close();choose(id)}
@@ -308,10 +369,16 @@ document.addEventListener('click',async ev=>{
  else if(k==='deleteRaid'&&confirm('删除整场活动和所有关联记录？删除后只能用备份恢复。'))commit(x=>x.raids=x.raids.filter(r=>r.id!==raid().id),true,()=>{choose(raid().id);go('home')})
  else if(k==='addloot'||k==='addmoney')entry(k==='addloot'?'loot':'in')
  else if(k==='row'){const item=source().raids.find(r=>r.id===id).rows.find(e=>e.id===row);entry(item.kind,item,id)}
- else if(k==='predict'&&can()&&!all)predictionDialog({$,esc,raid,modal,api,toast,commit,host:role==='host',items})
+ else if(k==='predict'&&can()&&!all)predictionDialog({$,esc,raid,modal,api,toast,commit,kill:id,host:role==='host',items})
  else if(k==='removePrediction'&&can()&&!all&&confirm('删除本次预测？'))commit(x=>x.raids.find(r=>r.id===raid().id).projections.splice(+id,1))
  else if(k==='report'&&can())shareReport({$,esc,modal,toast,book:source(),demo:sample(),selected:all?null:raid().id,rev,token})
- else if(k==='bgImport'&&can())importBG({$,esc,raid,source,sample,modal,commit,uid,items,go})
+ else if((k==='raidImport'||k==='gearImport')&&role==='host')importRaid({$,esc,raid,book,modal,commit,choose:id=>{choose(id);if(tab!=='home')go('home')},uid,toast,items})
+ else if(k==='gearImport')toast('请在开服电脑的团队总览导入战斗日志')
+ else if(k==='watch'&&role==='host')await watchSettings()
+ else if(k==='watchStop'&&role==='host'){
+  watch=await api('watch',{enabled:false})
+  dlg.close();paintWatch();toast('已停止自动监听')
+ }
  else if(k==='settings')settings()
  else if(k==='shutdown'&&confirm('将断开所有设备。请先确认没有正在进行的识别或未保存的修改。停止服务？')){
    await api('stop',{stop:true});busy=true;dlg.close()
@@ -329,7 +396,7 @@ document.addEventListener('click',async ev=>{
 const items=createItems({$,esc,api,icon})
 const replay=setupReplay({icon,esc,api})
 const players=createPlayers({$,esc,icon,btn,raid,raids:()=>all?source().raids:[raid()],all:()=>all,can,model:()=>['host','model'].includes(role),commit,uid,api,modal,toast,entry,items,exportRows})
-players.setup(go)
+players.setup()
 await items.init()
 review=setupReview({$,icon,btn,esc,toast,entry,raid,can,sample,model:()=>['host','model'].includes(role),infer:(data,signal)=>api('recognize',data,signal)})
 await sync()

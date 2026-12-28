@@ -1,7 +1,7 @@
 import {clock,gold} from './model.mjs'
 export function setupReview({$,icon,btn,esc,toast,entry,raid,can,sample,model,infer}){
  const root=$('#review')
- root.innerHTML=`<div class="notice">识别使用开服电脑登录的 ChatGPT 账号模型。只发送经确认的选区截图或文字，请先取得相关成员许可。</div><section class="panel bgLaunch"><div><h2>${icon('coins')}BGNext 插件存档</h2><p>核对掉落、获得者和金币交易</p></div><div class="actions">${btn('predict','swords','WCL 跑分预测','small')}${btn('bgImport','upload','导入存档','glass')}</div></section><div id="tip"></div><div class="reviewgrid">
+ root.innerHTML=`<div class="notice">识别使用开服电脑登录的 ChatGPT 账号模型。只发送经确认的选区截图或文字，请先取得相关成员许可。</div><div id="tip"></div><div class="reviewgrid">
  <div><section class="panel"><div class="panelhead"><h2>${icon('clapperboard')}录像复盘</h2><label class="file">${icon('folder-open')}选择录像<input type="file" id="movie" accept="video/*,.mkv"></label></div>
  <div id="stage"><div class="empty">${icon('video')}打开 Warcraft Recorder 的本地录像<small>推荐 MP4 / H.264 · 视频不会上传</small></div><video controls playsinline hidden></video><div id="crop" hidden><i></i></div></div>
  <div class="body"><div id="filename"></div><div class="actions playback">${btn('back','skip-back','5 秒','glass')}${btn('forward','skip-forward','5 秒','glass')}<select id="speed" aria-label="播放速度"><option>1×</option><option>1.5×</option><option>2×</option><option>0.5×</option></select><strong id="timestamp">00:00:00</strong></div>
@@ -9,7 +9,7 @@ export function setupReview({$,icon,btn,esc,toast,entry,raid,can,sample,model,in
  <div id="ocrTools" hidden><p>暂停后在画面上拖动框选聊天区。仅选区截图发送给当前账号模型。连续识别会从当前时间起每 5 秒取一帧。</p>
  <div class="actions">${btn('scan','','识别当前帧','small')}${btn('scanMore','','扫描后 1 分钟','small')}${btn('cancelScan','','结束识别','glass')}</div><p id="progress"></p></div></div></section>
  <section class="panel logs"><div class="panelhead"><h2>${icon('file-text')}日志与文字</h2><label class="file">${icon('upload')}选择日志<input type="file" id="logs" accept=".txt,.log"></label></div>
- <div class="body"><div class="notice">${btn('gearImport','shield','按战斗导入装备快照','small')}</div><p>可直接粘贴拾取消息，或选择聊天日志。战斗日志可用 ENCOUNTER_END 筛选首领事件，通常缺少装备归属和收支。先在本地预览，点击识别才会发送。</p>
+ <div class="body"><p>可直接粘贴拾取消息，或选择聊天日志。战斗日志可用 ENCOUNTER_END 筛选首领事件，通常缺少装备归属和收支。先在本地预览，点击识别才会发送。</p>
  <input id="me" placeholder="我的角色名（用于替换「你」）" maxlength="80">
  <input id="keyword" placeholder="选文件前可填筛选词，如 ENCOUNTER_END"><textarea id="raw" maxlength="16000" rows="4" placeholder="晚风获得了物品：[龙牙坠饰]。&#10;你获得了 2 金币 30 银币"></textarea>
  <div class="actions">${btn('parse','list-filter','用账号模型识别','small')}<button type="button" class="glass" id="cancelText" data-a="cancelScan" hidden>取消识别</button>${btn('clearRaw','','清空文字','ghost')}</div><p id="logInfo"></p></div></section></div>
