@@ -1,0 +1,61 @@
+name: MCL v1.1.0 Windows release
+on:
+  push:
+    branches: ['release/v1.1.0']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'hyrlzy666/Micombatlog' && github.event.created
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out the tested application commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '46382f971cb97c1110b9a86e95d984ecc34324ab'
+          persist-credentials: false
+      - name: Prepare Node.js and test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'node.zip'
+          Invoke-WebRequest 'https://nodejs.org/dist/v24.20.0/node-v24.20.0-win-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '6cac9ffbca8f6a47091e4b5c772e0606049c3871cb67d900c0cedde630e545ba') { throw 'Node.js checksum mismatch' }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $node = Join-Path $env:RUNNER_TEMP 'node-v24.20.0-win-x64'
+          $env:Path = "$node;$env:Path"
+          New-Item -ItemType Directory runtime | Out-Null
+          Copy-Item "$node/node.exe","$node/LICENSE" -Destination runtime
+          npm.cmd ci --ignore-scripts --no-fund --no-audit
+          if ($LASTEXITCODE) { throw 'Dependency install failed' }
+          & .\runtime\node.exe --test test/*.test.mjs
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+      - name: Build and verify packages
+        run: |
+          & .\tools\package-windows.ps1
+          foreach ($line in Get-Content dist/SHA256SUMS.txt) {
+            if ((Get-FileHash -LiteralPath (Join-Path dist $line.Substring(66))).Hash -ne $line.Substring(0,64)) { throw 'Package verification failed' }
+          }
+          @'
+          ## 下载与安装
+          - **Windows x64 安装版**　下载 `MCL-Setup-x64.exe`，双击安装。
+          - **免安装版**　下载 `MCL-Portable-x64.zip`，完整解压后运行 `MCL.exe`。
+          - **魔兽世界无限服插件**　将 `MCL-AddOn-Forever.zip` 解压到 `_forever_\Interface\AddOns`，重启游戏后用 `/rll` 检查状态。
+          - `SHA256SUMS.txt` 提供以上三个文件的 SHA-256 校验值。
+          
+          ## 全团装备附魔检查
+          - 从「团队总览」或「团员账本 → 全团装备」打开「附魔检查」。按首领、尝试次数和团员筛选缺少附魔、附魔齐全、待确认或附魔变化的记录，可导出 CSV。
+          - 装备图标显示永久附魔状态，悬停查看中文效果。武器油、磨刀石等开战临时效果单独列出。
+          - 「逐场换装」会标记只改变附魔的记录，不增加换装次数。
+          - 旧活动可从关联回放读取开战临时附魔，缺少信息时显示未记录。
+          
+          升级前建议先备份账本。导出明细含团员名称，分享前请检查内容。
+          '@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
+      - name: Publish the versioned binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.1.0 --repo 'hyrlzy666/Micombatlog' --target '46382f971cb97c1110b9a86e95d984ecc34324ab' --title 'MCL v1.1.0 · 全团装备附魔检查' --notes-file release-notes.md dist/MCL-Setup-x64.exe dist/MCL-Portable-x64.zip dist/MCL-AddOn-Forever.zip dist/SHA256SUMS.txt
