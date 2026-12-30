@@ -1,0 +1,98 @@
+/* Shared by the replay panel and its self-contained HTML export. */
+.rrOffline{margin:0;background:#09111c;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+.rrOffline main{max-width:1180px;margin:auto;padding:20px}
+.rrOffline h1{font-size:22px;overflow-wrap:anywhere}
+.rrOffline h2{margin:24px 0 12px}
+.rr{--rrline:#2a394c;--rrdim:#9fadc2;--rrgold:#f4ca88;container-type:inline-size;min-width:0;color:#e7edf7;font-size:13px;font-variant-numeric:tabular-nums}
+.rr *{box-sizing:border-box}
+#rpReport{margin-top:14px;padding:0;overflow:hidden}
+.rr .rrHead,.rr .rrLine,.rr .rrPicker,.rr .rrModes,.rr .rrActions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.rr .rrHead{padding:12px 16px;gap:14px}
+.rr .rrHead h2{font-size:16px;margin:0}
+.rr .rrHead small{margin-right:auto}
+.rr .rrModes{gap:3px;background:#0c1521;padding:3px;border-radius:7px}
+#rpReport button{padding:0;font-size:13px;min-height:0;border:none;display:inline-flex;align-items:center;justify-content:flex-start;background:none;color:var(--rrgold);font-weight:500}
+#rpReport :is(.rrModes button,.rrSave,.rrCompare){padding:7px 12px;border-radius:5px;color:#bac6d9}
+#rpReport .rrModes [aria-expanded=true]{background:#33465e;color:#ffe0a7}
+#rpReport :is(.rrSave,.rrCompare){background:#23364c;color:#a9ceff}
+#rpReport .rrCompare{padding:4px 9px;margin-left:auto}
+#rpReport button:hover{color:white;text-decoration:underline}
+.rr .rrStatus{padding:0 16px 12px;color:var(--rrdim)}
+.rr .rrBody{padding:14px 16px;border-top:1px solid var(--rrline)}
+.rr .rrBody[hidden],.rr .rrStatus[hidden]{display:none}
+.rr .rrPicker{justify-content:space-between;margin-bottom:12px}
+.rr .rrPicker label{display:flex;gap:8px;align-items:center;color:var(--rrdim)}
+#rpReport select{width:auto;max-width:180px;padding:6px}
+.rr .rrMetrics,.rr .rrColumns,.rr .rrPair{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.rr .rrMetrics>div,.rr .rrBox{border:1px solid var(--rrline);background:#101b29;border-radius:9px;min-width:0;overflow:hidden}
+.rr .rrMetrics>div{padding:12px 14px;display:grid;gap:5px;align-content:start;background:linear-gradient(125deg,#1c2d42,#101c2b)}
+.rr .rrMetrics strong,#rpReport .rrMetrics button{font-size:23px;font-weight:650;color:#f2d49e;line-height:1.2}
+.rr .rrMetrics>div:nth-child(2) strong{color:#70d9be}
+.rr .rrMetrics>div:nth-child(3) strong{color:#ffaba7}
+.rr small,.rr .rrFoot{color:var(--rrdim);font-size:12px;font-weight:400;overflow-wrap:anywhere}
+.rr .rrColumns{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rr .rrPair{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.rr .rrBox,.rr .rrCallout,.rr details.rrPlayer{margin-top:12px}
+.rr .rrBox h4{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#e4ebf6;background:#182638;font-size:14px;margin:0;padding:10px 14px}
+.rr .rrSkill{--accent:#f3aa61;padding:8px 14px 5px;position:relative}
+.rr .rrSkill:last-child{margin-bottom:8px}
+.rr .rrTone1{--accent:#4dc6ae}
+.rr .rrTone2{--accent:#eb858a}
+.rr .rrSkill>div{display:flex;align-items:center;gap:8px;justify-content:space-between;min-height:23px;overflow-wrap:anywhere}
+.rr .rrSkill>div>span{color:#c7d4e6;white-space:nowrap;font-size:12px}
+.rr .rrSkill i{height:4px;display:block;border-radius:3px;background:var(--accent);margin-top:5px}
+.rr .rrSpell{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.rr .rpAbilityIcon{height:19px;width:19px}
+.rr .rrNotes,.rr .rrActions,.rr .rrEmpty,.rr .rrDetail{padding:10px 14px;line-height:1.9;overflow-wrap:anywhere}
+.rr .rrNotes{color:#c7d4e6}
+.rr .rrBaseline{padding:10px 14px;color:#a9c9e5;background:#162436;line-height:1.7}
+.rr .rrReference .rrBaseline{margin-top:10px;border-radius:6px}
+.rr .rrActions{background:#0d1623;max-height:148px;overflow:auto}
+.rr .rrEmpty{color:var(--rrdim)}
+.rr .rrScroll{overflow:auto;max-height:330px;scrollbar-width:thin}
+.rr .rrScroll table{border-collapse:collapse;width:100%;min-width:0;table-layout:auto;font-size:13px;white-space:nowrap}
+.rr .rrScroll :is(th,td){height:auto;padding:8px 12px;border-bottom:1px solid var(--rrline);text-align:left;white-space:nowrap;max-width:none;overflow:visible}
+.rr .rrScroll th{background:#152234;position:sticky;top:0;z-index:1;color:var(--rrdim);font-weight:500}
+.rr .rrScroll tr:hover,.rr .rrScroll .rrSelected{background:#23354b}
+.rr .rrLoss{border-top:1px solid var(--rrline)}
+.rr summary{cursor:pointer;list-style:none}
+.rr summary:before{content:"›";display:inline-block;color:var(--rrgold);font-size:18px;line-height:1}
+.rr details[open]>summary:before{transform:rotate(90deg)}
+.rr .rrLoss summary{display:grid;align-items:center;gap:8px;grid-template-columns:14px 100px 1fr 1.3fr 1fr 1fr;padding:10px 14px;overflow-wrap:anywhere}
+.rr summary:hover,.rr details[open]>summary{background:#1a2a40}
+.rr .rrLine{margin-bottom:10px}
+.rr .rrHarm{color:#ff9993}
+.rr .rrGood{color:#60daba}
+.rr .rrCallout{padding:12px 14px;border-left:3px solid #efb771;background:#342a2194;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;line-height:1.7;color:#ecdcc4}
+.rr .rrCallout b{color:var(--rrgold)}
+.rr .rrFoot{line-height:1.7;margin:12px 0 0}
+.rr .rrPlayer>summary{padding:12px;background:#152234;border:1px solid var(--rrline);border-radius:7px;margin-bottom:10px}
+.rr .rrPlayer>summary:before{margin-right:12px}
+.rrOffline :is(.rrScroll,.rrActions){max-height:none}
+@container (max-width:880px){
+ .rr .rrMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rr .rrPair,.rr .rrColumns{grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:610px){
+ .rr .rrPair .rrScroll :is(th,td){padding:7px 4px;white-space:normal;overflow-wrap:anywhere;font-size:12px}
+ .rr .rrPair .rrScroll :is(th,td):first-child{white-space:nowrap}
+ #rpReport .rrPair button{font-size:12px}
+ .rr .rrPair .rrSpell{display:inline}
+ .rr .rrPair .rpAbilityIcon{display:none}
+ .rr .rrHead,.rr .rrBody{padding:10px;gap:8px}
+ .rr .rrHead small{order:3;width:100%}
+ .rr .rrHead h2{margin-right:auto}
+ #rpReport :is(.rrSave,.rrModes button){padding:6px;font-size:12px}
+ .rr .rrMetrics{gap:6px}
+ .rr .rrMetrics>div{padding:9px}
+ .rr .rrMetrics strong,#rpReport .rrMetrics button{font-size:20px}
+ .rr .rrLoss summary{grid-template-columns:10px 80px minmax(0,1fr) minmax(0,1fr);font-size:12px;gap:6px;padding:10px}
+ .rr .rrLoss .rrHarm{grid-column:3}
+ .rr .rrDetail{padding:8px}
+}
+@media print{
+ .rrOffline{background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .rrOffline .rr{color:#17243a}
+ .rrOffline .rr :is(.rrBox,.rrCallout,.rrMetrics,.rrPlayer>summary){color:white;break-inside:avoid}
+ .rrOffline .rrScroll{overflow:visible}
+}

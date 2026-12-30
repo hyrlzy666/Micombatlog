@@ -3,6 +3,7 @@ import {unpack} from './raid-log.mjs'
 import {indexAt,stateAt} from './replay-log.mjs'
 import {mapFor,project,drawFloor,overview} from './replay-maps.mjs'
 import {setupMechanics} from './replay-mechanics.mjs'
+import {setupReport} from './replay-report-ui.mjs'
 
 const clock=t=>[Math.floor(t/60000),Math.floor(t/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')
 const limit=(n,min,max)=>Math.min(max,Math.max(min,n))
@@ -70,6 +71,7 @@ export function setupReplay({icon,esc,api}){
     </section>
    </div>
    <section id="rpEffects" class="panel" hidden></section>
+   <section id="rpReport" class="panel rr"></section>
    <div id="rpStats"></div>
    <section id="rpConsumables" class="panel"></section>
    <p class="rpNote">选择团员可跟踪位置和技能，点击事件可跳转。◆ 主要敌人　半透明图标为旧坐标　<span class="red">× 死亡</span>　红色刻度为死亡时间。</p>
@@ -82,6 +84,8 @@ export function setupReplay({icon,esc,api}){
  const stats=setupStats($('Stats'),{esc,clock,seek,select,classes,spellIcon,fillIcon,scheduleSpell,hideSpell,effects:$('Effects')})
  const consumables=setupConsumables($('Consumables'),{esc,clock,seek,classes})
  const mechanics=setupMechanics($('Mechanics'),$('MechanicTime'),{draw,seek,spellIcon,fillIcon,scheduleSpell,hideSpell})
+ const report=setupReport($('Report'),{esc,clock,classes,seek,select,spellIcon,fillIcon,scheduleSpell,hideSpell,
+  changePull(p){$('Pull').value=String(pulls.indexOf(p));choosePull()}})
  let linked='',request=0,file,pulls=[],worker,pull,data,units=[],lookup,chosen=null,mode='casts',events=[],active=-1
  let t=0,frame=0,last=0,boxes=[],bounds,roster=[]
  let floor,texture,mapState='',lastMini=''
@@ -120,7 +124,7 @@ export function setupReplay({icon,esc,api}){
  function reset(){
   request++;closeDetail();stats.clear();consumables.clear()
   pause();worker?.terminate();worker=null
-  mechanics.clear()
+  mechanics.clear();report.clear();cancelCompare?.()
   file=pull=data=lookup=null;pulls=[];units=[];events=[];boxes=[];roster=[]
   for(const id of ['Events','Roster','Pins','Boss','Pull','Actor'])$(id).replaceChildren()
   $('Studio').hidden=$('View').hidden=true;$('Drop').hidden=false
@@ -170,7 +174,24 @@ export function setupReplay({icon,esc,api}){
   $('Pull').selectedIndex=n-1
   choosePull()
  }
+ let cancelCompare
+ function readAttempt(p){
+  if(p.key)return api('replay/'+p.key)
+  // A preview comparison must not replace the displayed fight or write to the book.
+  return new Promise((resolve,reject)=>{
+   const w=new Worker(new URL('./replay-log.mjs',import.meta.url),{type:'module'})
+   function finish(data){
+    w.terminate();cancelCompare=null
+    if(data)resolve(data)
+    else reject(new Error('未载入对比场次'))
+   }
+   w.onerror=cancelCompare=()=>finish()
+   w.onmessage=e=>finish(e.data.data)
+   w.postMessage({file,pull:p})
+  })
+ }
  function choosePull(){
+  report.cancel();cancelCompare?.()
   closeDetail()
   pause();pull=pulls[+$('Pull').value];$('View').hidden=true;status('正在解析 '+pull.boss+'…')
   const seq=++request
@@ -206,7 +227,9 @@ export function setupReplay({icon,esc,api}){
    }).join('')
    roster=[...$('Roster').children]
    consumables.load(data.players)
-   mechanics.load(stats.load(data,pull),lookup,pull.duration)
+   const model=stats.load(data,pull)
+   const cues=mechanics.load(model,lookup,pull.duration)
+   report.load(data,pull,model,pulls.filter(p=>p.id===pull.id),readAttempt,cues)
    bounds=extent(units)
    loadFloor()
    $('Hint').textContent=bounds?'':'本场没有可用坐标，仍可查看事件'
@@ -222,6 +245,7 @@ export function setupReplay({icon,esc,api}){
  $('Boss').onchange=chooseBoss;$('Pull').onchange=choosePull;$('Clear').onclick=reset
  function select(u,follow=true){
   chosen=u
+  report.sync(u)
   if(follow){
    mode='casts';$('Search').value='';$('Actor').value=u?.id||'';filterEvents()
   }
@@ -451,7 +475,7 @@ export function setupReplay({icon,esc,api}){
  }
  $('Casts').onclick=()=>{mode='casts';filterEvents()}
  $('Deaths').onclick=()=>{mode='deaths';filterEvents()}
- $('Actor').onchange=()=>{chosen=lookup.get($('Actor').value)||null;filterEvents();draw()}
+ $('Actor').onchange=()=>{chosen=lookup.get($('Actor').value)||null;report.sync(chosen);filterEvents();draw()}
  $('Search').oninput=filterEvents
  function pause(){
   cancelAnimationFrame(frame);frame=0;$('Play').textContent='播放'

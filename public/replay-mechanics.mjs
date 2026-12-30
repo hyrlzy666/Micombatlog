@@ -18,14 +18,17 @@ const spells={
  1295722:{group:true}
 }
 const pulse=1100
+export function enemyCasts(model){
+ const casts=model.casts.filter(e=>model.bosses.has(e.source)||e.spellId===1296425&&!model.players.has(e.source))
+ const slashes=casts.filter(e=>e.spellId===1295903)
+ // The secondary hit and the wind-up are separate spell IDs for the same swing.
+ return casts.filter(e=>e.spellId!==1295687||!slashes.some(s=>s.source===e.source&&Math.abs(s.end-e.t)<150))
+}
 export function buildMechanics(model,duration){
- const cues=[],casts=model.casts.filter(e=>model.bosses.has(e.source)||e.spellId===1296425&&!model.players.has(e.source))
+ const cues=[],casts=enemyCasts(model)
  const effects=model.debuffs.filter(e=>!e.initial&&model.bosses.has(e.source)&&model.players.has(e.target)&&
   (spells[e.spellId]?.mark||spells[e.spellId]?.group)&&e.end>e.t)
- const slashes=casts.filter(e=>e.spellId===1295903)
  for(const e of casts){
-  // The secondary hit and the wind-up are separate spell IDs for the same swing.
-  if(e.spellId===1295687&&slashes.some(s=>s.source===e.source&&Math.abs(s.end-e.t)<150))continue
   const rule=spells[e.spellId]||{},target=model.players.has(e.target)?e.target:null
   const interrupted=e.status==='已打断',release=e.end??e.t
   const follows=rule.mark&&effects.some(a=>a.source===e.source&&a.spellId===e.spellId&&Math.abs(a.t-release)<150)
@@ -206,7 +209,7 @@ export function setupMechanics(bar,strip,{draw,seek,spellIcon,fillIcon,scheduleS
   clear()
   units=lookup
   all=cues=buildMechanics(model,duration)
-  if(!all.length)return
+  if(!all.length)return all
   for(const c of all){
    c.spell||='未知技能'
    if(c.target)c.name=model.label(c.target)
@@ -214,6 +217,7 @@ export function setupMechanics(bar,strip,{draw,seek,spellIcon,fillIcon,scheduleS
   bar.hidden=strip.hidden=false
   filter.add(new Option('全部机制',''))
   for(const name of new Set(all.map(c=>c.spell)))filter.add(new Option(name,name))
+  return all
  }
  bar.onchange=()=>{
   cues=filter.value?all.filter(c=>c.spell===filter.value):all
