@@ -2,6 +2,7 @@ import {setupStats,setupConsumables} from './replay-stats.mjs'
 import {unpack} from './raid-log.mjs'
 import {indexAt,stateAt} from './replay-log.mjs'
 import {mapFor,project,drawFloor,overview} from './replay-maps.mjs'
+import {setupMechanics} from './replay-mechanics.mjs'
 
 const clock=t=>[Math.floor(t/60000),Math.floor(t/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')
 const limit=(n,min,max)=>Math.min(max,Math.max(min,n))
@@ -42,12 +43,14 @@ export function setupReplay({icon,esc,api}){
       <label><input type="checkbox" id="rpTrails" checked>轨迹</label>
       <select id="rpZoom" aria-label="地图缩放"><option value="0" id="rpWhole">整层</option><option value="1" selected>战区</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select>
      </div></div>
+     <div id="rpMechanics" class="rpOptions" hidden></div>
      <div class="rpMap">
-      <canvas id="rpCanvas" aria-label="战斗站位与移动轨迹"></canvas>
+      <canvas id="rpCanvas" aria-label="战斗站位、移动轨迹与首领机制"></canvas>
       <div id="rpHint"></div>
       <div id="rpMapLabel"></div>
       <button id="rpMini" hidden aria-label="查看整层地图"><canvas width="324" height="216"></canvas><span>整层 ↗</span></button>
      </div>
+     <div id="rpMechanicTime" hidden></div>
      <div id="rpInspect"></div>
      <div class="rpTransport">
       <div id="rpTrack"><div id="rpPins"></div><input id="rpSeek" aria-label="回放进度" type="range" step="1" min="0"></div>
@@ -72,11 +75,13 @@ export function setupReplay({icon,esc,api}){
    <p class="rpNote">选择团员可跟踪位置和技能，点击事件可跳转。◆ 主要敌人　半透明图标为旧坐标　<span class="red">× 死亡</span>　红色刻度为死亡时间。</p>
    <p>职业由本场施法推断，无法识别时显示圆点。悬停 1 秒可查看死亡明细或技能说明。图标与技能资料来自 Wowhead，未缓存的技能会按 ID 联网查询。</p>
    <p id="rpMapNote"></p>
+   <p>地图机制按日志回放。倒计时指向下一次记录、施法完成、打断或效果移除，点击技能可跳转。虚线连接施法者和目标，青色实线表示吸引或凝视。仅为已配置的技能绘制范围，扇形按施放朝向或目标方向示意，约值来自技能说明。</p>
    <p>站位按短间隔插值，超过 5 秒未更新的位置隐藏。血量取最近一次记录，~ 表示超过 5 秒未更新。主要敌人按名称或最大血量估计。</p>
   </div>
  </div>`
  const stats=setupStats($('Stats'),{esc,clock,seek,select,classes,spellIcon,fillIcon,scheduleSpell,hideSpell,effects:$('Effects')})
  const consumables=setupConsumables($('Consumables'),{esc,clock,seek,classes})
+ const mechanics=setupMechanics($('Mechanics'),$('MechanicTime'),{draw,seek,spellIcon,fillIcon,scheduleSpell,hideSpell})
  let linked='',request=0,file,pulls=[],worker,pull,data,units=[],lookup,chosen=null,mode='casts',events=[],active=-1
  let t=0,frame=0,last=0,boxes=[],bounds,roster=[]
  let floor,texture,mapState='',lastMini=''
@@ -115,6 +120,7 @@ export function setupReplay({icon,esc,api}){
  function reset(){
   request++;closeDetail();stats.clear();consumables.clear()
   pause();worker?.terminate();worker=null
+  mechanics.clear()
   file=pull=data=lookup=null;pulls=[];units=[];events=[];boxes=[];roster=[]
   for(const id of ['Events','Roster','Pins','Boss','Pull','Actor'])$(id).replaceChildren()
   $('Studio').hidden=$('View').hidden=true;$('Drop').hidden=false
@@ -200,7 +206,7 @@ export function setupReplay({icon,esc,api}){
    }).join('')
    roster=[...$('Roster').children]
    consumables.load(data.players)
-   stats.load(data,pull)
+   mechanics.load(stats.load(data,pull),lookup,pull.duration)
    bounds=extent(units)
    loadFloor()
    $('Hint').textContent=bounds?'':'本场没有可用坐标，仍可查看事件'
@@ -403,7 +409,7 @@ export function setupReplay({icon,esc,api}){
  })
  window.addEventListener('resize',closeDetail)
  window.addEventListener('scroll',closeDetail)
- list.onscroll=closeDetail
+ list.onscroll=()=>{if(!spellTarget||!$('MechanicTime').contains(spellTarget))closeDetail()}
  function filterEvents(){
   closeDetail()
   visibleIcons.disconnect()
@@ -484,6 +490,7 @@ export function setupReplay({icon,esc,api}){
   stats.update(t,chosen,!!frame)
   $('Time').textContent=clock(t)+' / '+clock(pull.duration);$('Seek').value=t
   const states=new Map(units.map(u=>[u,stateAt(u,t)]))
+  const overlay=mechanics.update(t,states)
   if(chosen&&!states.has(chosen))states.set(chosen,stateAt(chosen,t))
   let seen=0
   roster.forEach((b,i)=>{
@@ -562,6 +569,10 @@ export function setupReplay({icon,esc,api}){
    if(x<0||y<0||x>w||y>h)continue
    boxes.unshift({x,y,u:v,st,color})
   }
+  const labels=[$('MapLabel'),$('Mini')].filter(el=>!el.hidden).map(el=>({
+   x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight
+  }))
+  if(overlay)labels.push(...overlay(ctx,point,boxes,w,h,labels))
   for(const {x,y,u:v,st,color} of boxes.slice().reverse()){
    ctx.save();ctx.translate(x,y)
    ctx.strokeStyle='#0a111c';ctx.lineWidth=1.5
@@ -589,12 +600,11 @@ export function setupReplay({icon,esc,api}){
    if(v===chosen){ctx.beginPath();ctx.arc(0,0,15,0,Math.PI*2);ctx.strokeStyle='#ffe2a6';ctx.lineWidth=2;ctx.stroke()}
    ctx.restore()
   }
-  const labels=[]
   for(const {x,y,u:v,st,color} of boxes){
    if(!$('Names').checked&&chosen!==v)continue
    const name=v.label.slice(0,14)+(v.player?'':' '+blood(st))
    const width=ctx.measureText(name).width+8,left=limit(x-width/2,2,w-width-2)
-   const top=[y-29,y+11,y-46,y+28].find(a=>a>2&&a<h-18&&!labels.some(l=>l.x<left+width&&l.x+l.w>left&&Math.abs(l.y-a)<17)&&!boxes.some(b=>b.x>left-5&&b.x<left+width+5&&b.y>a-5&&b.y<a+21))
+   const top=[y-29,y+11,y-46,y+28].find(a=>a>2&&a<h-18&&!labels.some(l=>l.x<left+width&&l.x+l.w>left&&l.y<a+17&&l.y+(l.h||19)>a)&&!boxes.some(b=>b.x>left-5&&b.x<left+width+5&&b.y>a-5&&b.y<a+21))
    if(top==null&&chosen!==v)continue
    const ty=top??limit(y-29,2,h-18)
    labels.push({x:left,y:ty,w:width})

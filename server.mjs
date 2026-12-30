@@ -28,7 +28,7 @@ db.exec('CREATE TABLE IF NOT EXISTS replays (key TEXT PRIMARY KEY, created INTEG
 const watcher=createCombatWatch(db)
 const files=new Map()
 files.set('/replay-maps.mjs','public/replay-maps.mjs')
-for(const name of ['replay-analysis.mjs','replay-analysis-ui.mjs'])files.set('/'+name,'public/'+name)
+for(const name of ['replay-analysis.mjs','replay-analysis-ui.mjs','replay-mechanics.mjs'])files.set('/'+name,'public/'+name)
 for(const key of ['1584-1','1584-2','2159-1'])files.set('/maps/'+key+'.jpg','public/maps/'+key+'.jpg')
 for(const name of ['auction.mjs','auction-ui.mjs'])files.set('/'+name,'public/'+name)
 for(const name of ['replay.mjs','replay-log.mjs','replay-stats.mjs','replay.css','talent.mjs','talent-ui.mjs','talent-index.mjs'])files.set('/'+name,'public/'+name)

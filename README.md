@@ -79,6 +79,15 @@
 
 打开「战斗复盘」会直接载入所选活动，默认展示最后一场。可切换首领和尝试次数。也可以使用「临时预览」查看单独的战斗文件，刷新后恢复活动回放。
 
+### 首领机制
+
+- 在「全部机制」中选择一个技能，点击地图下方的左右箭头逐次定位。宽屏上方可点击即将发生的技能。倒计时按回放时间计算，指向本次日志中的下一条机制、施法完成、打断或效果移除。提前驱散会缩短实际持续时间。只有开始记录时不推算完成时间。
+- 「范围」「点名」「连线」「倒计时」可以单独开关。箭头指向日志中的目标，虚线连接施法者与目标，青色实线表示原始吸引或凝视。找不到可用坐标时保留文字。只有伤害记录的场次显示「命中」。
+- 范围取自技能效果。例如[末日印记](https://www.wowhead.com/forever/spell=1295704/mark-of-doom)以目标为中心显示 3 码，[相位爆炸](https://www.wowhead.com/forever/spell=1296425/phase-explosion)以小鬼为中心显示 10 码。[狱火挥砍](https://www.wowhead.com/forever/spell=1295687/infernal-slash)等扇形优先采用施放完成时的朝向，缺失时使用指向目标的方向。扇角统一按 90° 示意。范围按世界坐标缩放，短暂保留的命中高亮持续 1.1 秒。
+- 虚线轮廓表示估计值。[月光之火](https://www.wowhead.com/forever/spell=1270650/lunar-fire)和[黯影之火](https://www.wowhead.com/forever/spell=1270651/umbral-fire)的中英文说明存在差异，按英文说明及[晦暗驱除](https://www.wowhead.com/forever/spell=1271008/umbral-expulsion)的 10 码显示。未配置半径的技能、未记录落点的地面技不会绘制猜测的范围。早期存档可在团队总览补录原日志以恢复施放朝向和光环信息。
+
+### 地图与角色
+
 - 选择团员或地图上的点可跟踪角色、查看血量和筛选技能。放大后跟随所选角色。默认显示近 5 秒轨迹，选中角色显示近 10 秒。点击技能或死亡事件可暂停并跳转，死亡条目列出此前 3 秒内最近一次记录的伤害，无法据此断定死因。
 - 站位图默认显示本场战区，点击右下角缩略图查看整层，用缩放菜单回到战区。取消「地图」可单独看坐标网格。参考 [WCL 的战斗范围定义](https://tw.warcraftlogs.com/v2-api-docs/warcraft/reportmapboundingbox.doc.html)，战区按玩家和主要敌人的坐标取景，北向上、西向左。位置和距离来自日志，地图为近似配准，局部地形可能有偏差。
 - [黑石深渊](https://www.wowhead.com/zone=1584/blackrock-depths)两层和[奥妮克希亚的巢穴](https://www.wowhead.com/zone=2159/onyxias-lair)使用 Wowhead 底图。[海加尔峰](https://www.wowhead.com/forever/zone=16597/hyjal-summit)和[深穴](https://www.wowhead.com/forever/zone=16871/the-barrow-deeps)按首领分区，从开服电脑的游戏日志目录同级的 `Interface/AddOns/Lycheepedia_Map` 读取荔枝百科分层地图（按 1.3.13 校准）。不随软件分发该插件。缺少底图或无法匹配时自动保留网格、轨迹和播放功能。已导入的战斗无需补录。

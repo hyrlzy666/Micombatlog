@@ -232,6 +232,8 @@ export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,
   }
   if(src&&['SPELL_CAST_SUCCESS','SPELL_CAST_START','SPELL_INTERRUPT','SPELL_RESURRECT'].includes(kind)){
    const e={t,id:src.id,spell:a[10]||a[9],spellId:/^[1-9]\d{0,6}$/.test(a[9])?Number(a[9]):null,target:dst?.id,action:({SPELL_CAST_START:'开始',SPELL_CAST_SUCCESS:'施放',SPELL_INTERRUPT:'打断',SPELL_RESURRECT:'复活术'})[kind]}
+   // Advanced spell block: only the caster's own sample gives its release direction.
+   if(!src.player&&kind==='SPELL_CAST_SUCCESS'&&a.length>=31&&a[12]===src.id&&a[29]&&+a[29]>=0&&+a[29]<=2*Math.PI)e.facing=+a[29]
    src.casts.push(e);events.push(e)
   }
   // The advanced block identifies its owner explicitly. It may refer to either side.

@@ -116,6 +116,38 @@
 .rpOptions label:has(:disabled){opacity:.5}
 .rpOptions label{display:flex;align-items:center;gap:5px;font-size:13px;color:#c4cede;white-space:nowrap}
 .rpOptions input{width:15px;height:15px;margin:0}
+#rpMechanics:not([hidden]),#rpMechanicTime:not([hidden]){display:flex;align-items:center;gap:10px;background:#101d2b;padding:5px 12px;border-bottom:1px solid var(--edge)}
+.rpField{container-type:inline-size}
+#rpMechanics:not([hidden]){margin-left:0}
+#rpMechanics select{margin-right:auto;min-width:0;max-width:32%;text-overflow:ellipsis}
+#rpMechanics .rmUpcoming{display:none}
+@container (min-width:540px){
+ #rpMechanics select{margin-left:auto;margin-right:0}
+ #rpMechanics .rmUpcoming:not([hidden]):first-child{display:flex}
+}
+@container (min-width:715px){
+ #rpMechanics .rmUpcoming:not([hidden]){display:flex}
+}
+#rpMechanics .rmUpcoming{align-items:center;gap:6px;color:#cee2fc;font-size:12px;background:#1a3045;border-radius:4px;padding:4px 7px;min-height:27px}
+#rpMechanics .rmUpcoming:hover{background:#28415e}
+#rpMechanics .rmUpcoming span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rpMechanics .rmUpcoming b{color:#f6cc87;font-variant-numeric:tabular-nums}
+#rpMechanics input{accent-color:#efb85c}
+#rpMechanicTime:not([hidden]){gap:5px;padding:4px 9px;border-top:1px solid var(--edge)}
+#rpMechanicTime button{display:flex;align-items:center;justify-content:center;min-height:29px;min-width:29px;background:#1e3043;color:#eac084;font-size:20px;padding:0 7px;border:1px solid transparent;border-radius:5px}
+#rpMechanicTime button:disabled{opacity:.5}
+#rpMechanicTime button:enabled:hover{border-color:#b89053}
+#rpMechanicTime .rmEvent{background:none;flex:1;gap:8px;font-size:13px;color:#f8e1b7;min-width:0}
+#rpMechanicTime .rpAbilityIcon{width:21px;height:21px}
+#rpMechanicTime .rmText{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#rpMechanicTime b{color:#ffbf71;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ #rpMechanics:not([hidden]){gap:6px;padding:5px}
+ #replay #rpMechanics select{font-size:12px;padding:4px 0}
+ #rpMechanics input{width:13px;height:13px}
+ #rpMechanicTime .rmEvent{gap:4px;padding:0;font-size:12px}
+ #replay .rpLayout .rpField{height:clamp(570px,120vw,660px)}
+}
 #replay .rpLayout select{width:auto;padding:5px;font-size:13px}
 #replay input{accent-color:var(--gold)}
 #rpRoster,#rpEvents{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#4a596d transparent}

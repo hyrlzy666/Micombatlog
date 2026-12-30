@@ -145,6 +145,7 @@ export function setupAnalysis(root,{esc,clock,seek,select,spellIcon,fillIcon,sch
   effects.hidden=!data.analysis;effectsAt=-1;effectKey=''
   person.replaceChildren(new Option('全部团员',''),...data.players.map(p=>new Option(p.label,p.id)))
   root.hidden=false;change(type)
+  return model
  }
  function clear(){
   effectIcons.disconnect()

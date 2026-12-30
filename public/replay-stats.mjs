@@ -147,8 +147,9 @@ export function setupStats(root,options){
   $('.rsAbsorbRule').textContent=includesAbsorbs?'护盾按实际吸收时间计入施盾者的有效治疗。过量率为过量治疗占有效治疗与过量治疗之和的比例。':'此旧回放未统计护盾吸收，可从团队总览补录原日志。'
   $('.rsMissing').hidden=active
   $('.rsChart').hidden=boards.hidden=$('.rsRule').hidden=!active
-  analysis.load(data,pull)
+  const model=analysis.load(data,pull)
   if(active)render()
+  return model
  }
  function update(t,chosen,playing=false){
   analysis.update(t,chosen?.player?chosen:null,live,start,end,playing)

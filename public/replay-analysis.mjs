@@ -114,8 +114,9 @@ export function buildAnalysis(data,duration,knownBuffs){
    casts.push(cast);open.set(e.id,cast)
   }else if(prev&&prev.spellId===e.spellId&&prev.spell===e.spell){
    prev.end=e.t;prev.status='施放成功';prev.target=e.target||prev.target
+   if(e.facing!=null)prev.facing=e.facing
    open.delete(e.id)
-  }else casts.push({t:e.t,source:e.id,target:e.target,spell:e.spell,spellId:e.spellId,status:'瞬发或仅见成功',end:e.t})
+  }else casts.push({t:e.t,source:e.id,target:e.target,spell:e.spell,spellId:e.spellId,status:'瞬发或仅见成功',end:e.t,facing:e.facing})
  }
  const auraIndex=new Map()
  for(const w of auras){
