@@ -9,6 +9,7 @@ button:focus-visible,.file:focus-within{outline:2px solid var(--gold);outline-of
 .wrap,main{width:min(1256px,92%);margin:auto}header{background:#11161f;border-bottom:1px solid var(--edge)}
 .bar,.brand,nav,.tools,.actions,.eyebrow,.meta,.metric,.panelhead,h2,.name,.symbol,.filters,.filters div,.foot,.candidate,.source,.pick,.notice,h1{display:flex;align-items:center}
 .bar{height:74px;gap:clamp(28px,5vw,90px)}.brand{font-size:22px;letter-spacing:2px;font-weight:750;color:#f5d8a5;gap:12px;font-family:"STZhongsong","SimSun",serif}.brand img{width:36px}
+.brand>span{display:grid;justify-items:start;line-height:1.12;font-family:"Segoe UI",sans-serif;letter-spacing:1.5px}.brand small{font-size:11px;font-weight:500;letter-spacing:0;color:#cbb693}
 nav{height:100%;gap:clamp(15px,2.7vw,46px)}nav button{position:relative;height:100%;font-size:15px;color:#abb6c7;font-weight:500;gap:9px}
 nav .active{color:var(--gold)}nav .active:after{position:absolute;content:"";height:3px;bottom:-1px;left:0;right:0;background:var(--gold);border-radius:4px}
 .tools{margin-left:auto;gap:12px}.tools i,.meta i{width:1px;height:18px;background:#ffffff35}

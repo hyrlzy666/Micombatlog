@@ -44,7 +44,7 @@ export function shareReport({$,esc,modal,toast,book,demo,selected,rev,token}){
    if(job!==controller||!box.isConnected||!dlg.open)return
    const raid=book.raids.find(r=>r.id===d.raid)
    const base=(raid?raid.date+'-'+raid.name:'全部活动').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-')
-   const name='远征战报-'+(demo?'演示-':'')+base+'.'+d.format
+   const name='MCL 战报-'+(demo?'演示-':'')+base+'.'+d.format
    url=URL.createObjectURL(blob)
    const missing=Number(res.headers.get('X-Missing-Items'))
    ready.hidden=false

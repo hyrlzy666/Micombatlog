@@ -10,11 +10,11 @@ try {
     $build = Split-Path -Parent $stage
     $dist = Join-Path $root 'dist'
     [void][IO.Directory]::CreateDirectory($dist)
-    $zipName = 'RaidLedger-Portable-x64.zip'
-    $exeName = 'RaidLedger-Setup-x64.exe'
+    $zipName = 'MCL-Portable-x64.zip'
+    $exeName = 'MCL-Setup-x64.exe'
     $zip = Join-Path $build $zipName
     $installer = Join-Path $build $exeName
-    $launcher = Join-Path $stage 'RaidLedger.exe'
+    $launcher = Join-Path $stage 'MCL.exe'
     $ico = Join-Path $build 'crest.ico'
 
     Add-Type -AssemblyName System.Drawing
@@ -67,7 +67,7 @@ try {
     foreach ($file in @('RaidLedger.toc','RaidLedger.lua')) {
         Copy-Item -LiteralPath (Join-Path $root "AddOns\RaidLedger\$file") -Destination $addon
     }
-    $addonZip = Join-Path $build 'RaidLedger-AddOn-Forever.zip'
+    $addonZip = Join-Path $build 'MCL-AddOn-Forever.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($addons,$addonZip,[IO.Compression.CompressionLevel]::Optimal,$false)
     Get-ChildItem -LiteralPath 'tools\windows' -Filter '*.txt' | Copy-Item -Destination $stage
     $hashes = foreach ($f in Get-ChildItem -File -Recurse -Force -LiteralPath $stage | Sort-Object FullName) {
@@ -77,7 +77,7 @@ try {
     }
     [IO.File]::WriteAllLines((Join-Path $stage 'SHA256SUMS.txt'),[string[]]$hashes,[Text.UTF8Encoding]::new($false))
     [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
-    & $compiler @common "/out:$installer" "/resource:$zip,RaidLedger.zip" /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll tools\windows\Setup.cs
+    & $compiler @common "/out:$installer" "/resource:$zip,MCL.zip" /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll tools\windows\Setup.cs
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
     $sums = foreach ($file in @($installer,$zip,$addonZip)) {
         Copy-Item -LiteralPath $file -Destination $dist -Force

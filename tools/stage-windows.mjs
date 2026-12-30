@@ -13,19 +13,19 @@ const license=(!release&&process.argv[2])||(bundled?'runtime/LICENSE':'')
 if(!license||!readFileSync(license,'utf8').includes('Node.js is licensed'))throw Error('Provide the license of the matching Node.js release')
 if(process.platform!=='win32'||process.arch!=='x64'||process.versions.node!=='24.20.0')throw Error('Package with Node.js 24.20.0 for Windows x64')
 mkdirSync('.test-results',{recursive:true})
-const dest=join(mkdtempSync(resolve('.test-results','build-')),'RaidLedger',release?'app':'')
+const dest=join(mkdtempSync(resolve('.test-results','build-')),'MCL',release?'app':'')
 function copy(path,to=path){
  const output=join(dest,to)
  mkdirSync(dirname(output),{recursive:true})
  cpSync(path,output,{recursive:true,force:false,errorOnExist:true})
 }
-for(const path of ['server.mjs','talents.mjs','simulate.mjs','report.mjs','report.css','recognition.mjs','wowhead.mjs','package.json',...release?[]:['README.md','package-lock.json','启动远征账簿.cmd','使用说明.txt','tools/build-forever.mjs','tools/stage-windows.mjs','tools/package-windows.ps1','tools/windows']])copy(path)
+for(const path of ['server.mjs','talents.mjs','simulate.mjs','report.mjs','report.css','recognition.mjs','wowhead.mjs','package.json',...release?[]:['README.md','package-lock.json','启动MCL.cmd','使用说明.txt','tools/build-forever.mjs','tools/stage-windows.mjs','tools/package-windows.ps1','tools/windows']])copy(path)
 copy('combat-watch.mjs')
 copy('map-textures.mjs')
 copy('public/maps')
 for(const f of ['LICENSE','gear.json','profiles.json','wowsimcli.exe'])copy('tools/forever/'+f)
 if(!release)for(const f of readdirSync('test'))if(f.endsWith('.mjs'))copy('test/'+f)
-for(const f of readdirSync('public'))if((!release||f!=='bg-data.mjs')&&/\.(mjs|html|css)$/.test(f)||['crest.svg','valley.png'].includes(f))copy('public/'+f)
+for(const f of readdirSync('public'))if((!release||!['bg-data.mjs','bg-ui.mjs'].includes(f))&&/\.(mjs|html|css)$/.test(f)||['crest.svg','valley.png'].includes(f))copy('public/'+f)
 for(const cls of ['warrior','paladin','shaman','hunter','priest','druid','mage','rogue','warlock'])copy('public/classes/'+cls+'.jpg')
 if(existsSync('wowhead-cache/talents/forever-zhcn.json')){
  const dir='wowhead-cache/talents/'

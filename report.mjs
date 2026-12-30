@@ -110,9 +110,9 @@ export async function renderReport(book,{money=false,changes=false,pdf=false}={}
  const html=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
- <title>${esc(guild)} · ${esc(title)} · 远征战报</title><style>${CSS}\n${styles}</style></head>
+ <title>${esc(guild)} · ${esc(title)} · MCL 战报</title><style>${CSS}\n${styles}</style></head>
  <body id="top"><main>
- <div class="brand">${crest}<b>远征战报</b><span>${demo?'演示数据 · ':''}${stamp()} 生成</span></div>
+ <div class="brand">${crest}<b>MCL 战报</b><span>${demo?'演示数据 · ':''}${stamp()} 生成</span></div>
  <header>${scenery}<div><b>${esc(guild)}</b><h1>${esc(title)}</h1><p>${dates[0]}${dates[0]!==dates.at(-1)?' 至 '+dates.at(-1):''} · ${people.length} 人参团</p>
  <p>${fights.length?wins+' 次击杀 / '+fights.length+' 次战斗':'未记录战斗'} · ${t.pending} 件待分配</p></div></header>
  <div class="metrics">${metrics.map(([v,k,c])=>`<div><small>${k}</small><strong class="${c}">${v}</strong></div>`).join('')}</div>
@@ -130,7 +130,7 @@ export async function renderReport(book,{money=false,changes=false,pdf=false}={}
  <section>${heading('fights','首领战斗',wins+' 次击杀')}
  ${fights.map(f=>`<div class="entry"><div><b>${esc(f.boss)}</b><small>${combine(multi&&f.date,multi&&f.raid,f.stamp,f.people.length+' 人有快照')}</small></div><b class="${f.result==='击杀'?'gain':''}">${esc(f.result)}</b></div>`).join('')||empty('暂无战斗日志')}</section>
  ${pdf&&data.size?`<section>${heading('items','装备属性','Wowhead · 无限服')}${[...ids].filter(id=>data.has(id)).map(id=>`<article>${gear(id)}${attributes(data.get(id))}</article>`).join('')}</section>`:''}
- <footer>远征账簿 · 团内分享 · 离线快照${data.size?'<br>装备资料来自 Wowhead · 无限服':''}${missing?'<br>'+missing+' 件物品资料或图标未缓存':''}</footer>
+ <footer>MCL(micombatlog) · 团内分享 · 离线快照${data.size?'<br>装备资料来自 Wowhead · 无限服':''}${missing?'<br>'+missing+' 件物品资料或图标未缓存':''}</footer>
  </main></body></html>`
  return {html,missing}
 }
@@ -150,7 +150,7 @@ export async function printReport(html){
   browser=await chromium.launch({executablePath,headless:true,chromiumSandbox:true})
   const page=await browser.newPage({offline:true,javaScriptEnabled:false})
   await page.setContent(html)
-  return await page.pdf({width:'430px',height:'935px',margin:{top:'18px',bottom:'34px',left:'16px',right:'16px'},printBackground:true,displayHeaderFooter:true,headerTemplate:'<span></span>',footerTemplate:'<div style="font-size:10px;width:100%;text-align:center;color:#677489">远征战报　·　<span class="pageNumber"></span> / <span class="totalPages"></span></div>'})
+  return await page.pdf({width:'430px',height:'935px',margin:{top:'18px',bottom:'34px',left:'16px',right:'16px'},printBackground:true,displayHeaderFooter:true,headerTemplate:'<span></span>',footerTemplate:'<div style="font-size:10px;width:100%;text-align:center;color:#677489">MCL 战报　·　<span class="pageNumber"></span> / <span class="totalPages"></span></div>'})
  }catch{throw Error('本机浏览器未能生成 PDF，请使用 HTML 版或检查 Chrome / Edge')}
  finally{printing=false;await browser?.close()}
 }

@@ -1,4 +1,4 @@
--- RaidLedger for WoW Forever. Only the game writes the two log files.
+-- MCL(micombatlog) for WoW Forever. Only the game writes the two log files.
 local addon = ...
 local frame = CreateFrame("Frame")
 local db, inWorld, generation, lastWarning = nil, false, 0, nil
@@ -7,7 +7,7 @@ local getCVar = C_CVar and C_CVar.GetCVar or GetCVar
 local setCVar = C_CVar and C_CVar.SetCVar or SetCVar
 
 local function say(message)
-    print("|cff77e5c4RaidLedger|r  " .. message)
+    print("|cff77e5c4MCL(micombatlog)|r  " .. message)
 end
 
 local function read(fn, ...)
@@ -115,6 +115,7 @@ end
 
 SLASH_RAIDLEDGER1 = "/raidledger"
 SLASH_RAIDLEDGER2 = "/rll"
+SLASH_RAIDLEDGER3 = "/mcl"
 SlashCmdList.RAIDLEDGER = function(input)
     if not db then return end
     local cmd = (input or ""):lower():match("^%s*(.-)%s*$")

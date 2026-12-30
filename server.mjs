@@ -203,7 +203,7 @@ http.createServer(handler).on('error',e=>{
     process.stdin.once('end',()=>{stopShare();process.exit(0)})
     process.stdin.resume()
   }
-  console.log('远征账簿已启动 '+url+'  关闭此窗口将停止服务。')
+  console.log('MCL(micombatlog)已启动 '+url+'  关闭此窗口将停止服务。')
   if(process.platform==='win32'&&process.argv.includes('--open')&&process.env.RAID_NO_OPEN!=='1'){
     const open=spawn('explorer.exe',[url],{stdio:'ignore',windowsHide:true})
     open.on('error',()=>console.log('请在浏览器打开 '+url))

@@ -8,12 +8,12 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("远征账簿")]
-[assembly: AssemblyProduct("RaidLedger")]
+[assembly: AssemblyTitle("MCL(micombatlog)")]
+[assembly: AssemblyProduct("MCL(micombatlog)")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
 static class Launcher {
-    const string Title = "远征账簿";
+    const string Title = "MCL(micombatlog)";
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string App = Path.Combine(Root, "app");
     static readonly string Data = Path.GetFullPath(Path.Combine(Root, File.Exists(Path.Combine(Root, "installed.flag")) ? @"..\data" : "data"));
@@ -83,7 +83,7 @@ static class Launcher {
                     return 2;
                 }
                 server.StandardOutput.ReadToEndAsync();
-                menu.Items.Add("打开远征账簿", null, delegate { Open(url); });
+                menu.Items.Add("打开MCL(micombatlog)", null, delegate { Open(url); });
                 menu.Items.Add("打开数据目录", null, delegate { Open(Data); });
                 menu.Items.Add("打开游戏插件目录", null, delegate { Open(Path.Combine(Root, "AddOns")); });
                 menu.Items.Add("使用说明", null, delegate { Open(Path.Combine(Root, "使用说明.txt")); });
@@ -96,7 +96,7 @@ static class Launcher {
                 tray.Visible = !NoOpen;
                 timer.Tick += delegate {
                     if (server.HasExited) {
-                        if (server.ExitCode != 0) Alert("本机服务已退出，请重新打开远征账簿。\n" + errors);
+                        if (server.ExitCode != 0) Alert("本机服务已退出，请重新打开MCL(micombatlog)。\n" + errors);
                         Application.ExitThread();
                     } else if (activate.WaitOne(0)) Open(url);
                 };

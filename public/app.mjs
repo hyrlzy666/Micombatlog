@@ -124,7 +124,7 @@ function choose(id){
 function render(){
  const r=raid(),d=source()
  const activeTab=tab==='gear'?'players':tab
- $('header').innerHTML=`<div class="wrap bar"><button class="brand" data-a="home"><img src="/crest.svg">远征账簿</button><nav>${nav.map(([k,i,l],index)=>btn(k,i,'<span class="navFull">'+l+'</span><span class="navShort">'+['活动','总览','掉落','流水','团员','导入','复盘','跑分'][index]+'</span>',activeTab===k?'active':'',l)).join('')}</nav><div class="tools">${role==='host'?btn('share','smartphone','<span>手机连接</span>','ghost','手机连接'):''}<i></i>${btn('settings','settings','','ghost','账本设置与导出')}</div></div>`
+ $('header').innerHTML=`<div class="wrap bar"><button class="brand" data-a="home"><img src="/crest.svg"><span>MCL<small>(micombatlog)</small></span></button><nav>${nav.map(([k,i,l],index)=>btn(k,i,'<span class="navFull">'+l+'</span><span class="navShort">'+['活动','总览','掉落','流水','团员','导入','复盘','跑分'][index]+'</span>',activeTab===k?'active':'',l)).join('')}</nav><div class="tools">${role==='host'?btn('share','smartphone','<span>手机连接</span>','ghost','手机连接'):''}<i></i>${btn('settings','settings','','ghost','账本设置与导出')}</div></div>`
  const home=tab==='home',archive=tab==='history'
  replay.show(tab==='replay',r)
  if(tab==='replay'){
@@ -309,7 +309,7 @@ function csv(rows){
  exportRows(data)
 }
 function exportRows(data){
- download('远征账簿-'+today()+'.csv','\ufeff'+data.map(row=>row.map(x=>'"'+String(x??'').replace(/^(?=\s*[=+@-])/,"'").replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8')
+ download('MCL-'+today()+'.csv','\ufeff'+data.map(row=>row.map(x=>'"'+String(x??'').replace(/^(?=\s*[=+@-])/,"'").replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8')
 }
 function paintWatch(){
  const box=$('#combatWatch')
@@ -331,7 +331,7 @@ async function watchSettings(){
   <label>本机日志文件夹<input name="dir" required value="${esc(dir)}" placeholder="D:\\World of Warcraft\\_forever_\\Logs" autocomplete="off"></label>
   <label>关联活动<select name="target"><option value="">自动匹配 · 按开战日期和副本归档</option>${book.raids.map(r=>`<option value="${r.id}" ${target===r.id?'selected':''}>${r.date} · ${esc(r.name)}</option>`).join('')}</select></label>
   ${missing?'<p class="red">原活动已删除，请重新选择。</p>':''}
-  <p>启用 RaidLedger 游戏插件后，进团本自动开启两份日志，离本自动停止。输入 /rll 查看状态。未安装插件时，请开启高级战斗日志，再用 /combatlog 和 /chatlog 开始记录。已开启时请勿重复输入。</p>
+  <p>启用 MCL 游戏插件后，进团本自动开启两份日志，离本自动停止。输入 /rll 查看状态。未安装插件时，请开启高级战斗日志，再用 /combatlog 和 /chatlog 开始记录。已开启时请勿重复输入。</p>
   <p>首次开启监听或更换目录会跳过旧记录。指定活动后，后续战斗持续归入该活动。</p>
   <p>请先取得团员许可。仅在本机识别拾取消息和团长清单，不保存普通聊天。击杀附近的装备自动关联首领，拾取人记入备注，归属默认为待分配。</p>
  </div>`,async d=>{
@@ -342,7 +342,7 @@ async function watchSettings(){
 function settings(){
  modal('账本设置',`<p>${sample()?'演示账目仅在本页有效，新建活动后开始正式记账。':'数据保存在开服电脑的 data 目录。使用桌面版时，可右键托盘图标打开数据目录。'} 1 G = 100 银 = 10,000 铜。</p>
  ${group('导出与备份','<div class="stack">'+(can()?btn('report','download','分享离线战报','small'):'')+btn('allcsv','download','导出全部明细 CSV','glass')+(!sample()?btn('backup','archive','备份账本 JSON（不含回放本体）','glass'):'')+(role==='host'?'<label class="file">'+icon('upload')+' 从 JSON 恢复账本<input id="restore" type="file" accept=".json"></label>':'')+'</div>')}
- ${group('关于远征账簿','<p>用于固定团内部复盘与公会记账。请先取得相关成员许可。仅在发起识别时向电脑上的 Codex 发送选定画面或文字，由登录的 ChatGPT 账号模型处理。保存账目时包含关联的录像文件名和时间点。请勿公开含其他玩家信息的备份或访问链接。</p>')}
+ ${group('关于 MCL(micombatlog)','<p>用于固定团内部复盘与公会记账。请先取得相关成员许可。仅在发起识别时向电脑上的 Codex 发送选定画面或文字，由登录的 ChatGPT 账号模型处理。保存账目时包含关联的录像文件名和时间点。请勿公开含其他玩家信息的备份或访问链接。</p>')}
  ${role==='host'?btn('watch','settings','自动监听战斗与聊天日志','glass')+btn('shutdown','x','停止本机服务','danger'):''}`)
  if($('#restore'))$('#restore').onchange=async e=>{
   try{const file=e.target.files[0];if(!file)return
@@ -388,7 +388,7 @@ document.addEventListener('click',async ev=>{
  else if(k==='settings')settings()
  else if(k==='shutdown'&&confirm('将断开所有设备。请先确认没有正在进行的识别或未保存的修改。停止服务？')){
    await api('stop',{stop:true});busy=true;dlg.close()
-   document.body.innerHTML='<main><div class="empty">服务已停止。重新运行「启动远征账簿.cmd」即可继续。</div></main>'
+   document.body.innerHTML='<main><div class="empty">服务已停止。请重新启动 MCL。</div></main>'
  }
  else if(k==='share')await share()
  else if(k==='viewQR'||k==='editQR')await share('start',k==='viewQR'?'view':'edit')
@@ -396,7 +396,7 @@ document.addEventListener('click',async ev=>{
  else if(k==='stop')await share('stop')
  else if(k==='csv')csv(filtered())
  else if(k==='allcsv')csv(source().raids.flatMap(r=>r.rows.map(e=>({...e,date:r.date,raid:r.name}))))
- else if(k==='backup')download('远征账簿-'+today()+'.json',JSON.stringify(book,null,2),'application/json')
+ else if(k==='backup')download('MCL-'+today()+'.json',JSON.stringify(book,null,2),'application/json')
  }catch(e){toast(e.message)}
 })
 const items=createItems({$,esc,api,icon})

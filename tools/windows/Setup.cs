@@ -9,12 +9,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("远征账簿安装程序")]
-[assembly: AssemblyProduct("RaidLedger")]
+[assembly: AssemblyTitle("MCL(micombatlog)安装程序")]
+[assembly: AssemblyProduct("MCL(micombatlog)")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
 static class Setup {
-    const string Title = "远征账簿";
+    const string Title = "MCL(micombatlog)";
     static void Shortcut(string folder, string exe) {
         Directory.CreateDirectory(folder);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -22,16 +22,16 @@ static class Setup {
         link.TargetPath = exe;
         link.WorkingDirectory = Path.GetDirectoryName(exe);
         link.IconLocation = exe + ",0";
-        link.Description = "打开远征账簿";
+        link.Description = "打开MCL(micombatlog)";
         link.Save();
     }
     static string Deploy(string root) {
         Directory.CreateDirectory(root);
-        using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("RaidLedger.zip"))
+        using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("MCL.zip"))
         using (var sha = SHA256.Create()) {
             string tag = BitConverter.ToString(sha.ComputeHash(payload), 0, 8).Replace("-", "");
             string dest = Path.Combine(root, "app-" + tag);
-            string exe = Path.Combine(dest, "RaidLedger.exe");
+            string exe = Path.Combine(dest, "MCL.exe");
             if (File.Exists(exe) && File.Exists(Path.Combine(dest, "installed.flag"))) return exe;
             if (Directory.Exists(dest)) throw new IOException("安装目录不完整，请先移走此文件夹后重试。\n" + dest);
             string temp = Path.Combine(root, "install-" + Guid.NewGuid().ToString("N"));
@@ -40,7 +40,7 @@ static class Setup {
             using (var zip = new ZipArchive(payload, ZipArchiveMode.Read)) {
                 zip.ExtractToDirectory(temp);
             }
-            string folder = Path.Combine(temp, "RaidLedger");
+            string folder = Path.Combine(temp, "MCL");
             foreach (string line in File.ReadLines(Path.Combine(folder, "SHA256SUMS.txt"))) {
                 string path = Path.GetFullPath(Path.Combine(folder, line.Substring(66)));
                 if (!path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -81,10 +81,10 @@ static class Setup {
             form.FormBorderStyle = FormBorderStyle.FixedDialog;
             form.StartPosition = FormStartPosition.CenterScreen;
             form.ControlBox = false;
-            form.ClientSize = new Size(465, 145);
+            form.ClientSize = new Size(500, 145);
             form.BackColor = Color.FromArgb(21,27,37);
-            form.Controls.Add(new Label { Text = "正在安装远征账簿", Font = new Font("Microsoft YaHei UI",14,FontStyle.Bold), ForeColor = Color.FromArgb(240,202,137), Left = 24, Top = 19, Width = 420, Height = 34 });
-            form.Controls.Add(new Label { Text = "安装完成后将创建快捷方式并打开浏览器。", Font = new Font("Microsoft YaHei UI",10), ForeColor = Color.WhiteSmoke, Left = 24, Top = 61, Width = 420, Height = 30 });
+            form.Controls.Add(new Label { Text = "正在安装MCL(micombatlog)", Font = new Font("Microsoft YaHei UI",14,FontStyle.Bold), ForeColor = Color.FromArgb(240,202,137), Left = 24, Top = 19, Width = 454, Height = 34 });
+            form.Controls.Add(new Label { Text = "安装完成后将创建快捷方式并打开浏览器。", Font = new Font("Microsoft YaHei UI",10), ForeColor = Color.WhiteSmoke, Left = 24, Top = 61, Width = 454, Height = 30 });
             form.Controls.Add(new ProgressBar { Style = ProgressBarStyle.Marquee, Left = 24, Top = 105, Width = 416, Height = 9 });
             form.Shown += async delegate {
                 try {
