@@ -1,0 +1,61 @@
+name: MCL v1.0.0 Windows release
+on:
+  push:
+    branches: ['release/v1.0.0']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'hyrlzy666/Micombatlog' && github.event.created
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out the tested application commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '867601cfd9ae50b69c69453d0aba917dd39ebf97'
+          persist-credentials: false
+      - name: Prepare Node.js and test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'node.zip'
+          Invoke-WebRequest 'https://nodejs.org/dist/v24.20.0/node-v24.20.0-win-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '6cac9ffbca8f6a47091e4b5c772e0606049c3871cb67d900c0cedde630e545ba') { throw 'Node.js checksum mismatch' }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $node = Join-Path $env:RUNNER_TEMP 'node-v24.20.0-win-x64'
+          $env:Path = "$node;$env:Path"
+          New-Item -ItemType Directory runtime | Out-Null
+          Copy-Item "$node/node.exe","$node/LICENSE" -Destination runtime
+          npm.cmd ci --ignore-scripts --no-fund --no-audit
+          if ($LASTEXITCODE) { throw 'Dependency install failed' }
+          & .\runtime\node.exe --test test/*.test.mjs
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+      - name: Build and verify packages
+        run: |
+          & .\tools\package-windows.ps1
+          foreach ($line in Get-Content dist/SHA256SUMS.txt) {
+            if ((Get-FileHash -LiteralPath (Join-Path dist $line.Substring(66))).Hash -ne $line.Substring(0,64)) { throw 'Package verification failed' }
+          }
+          @'
+          ## 下载与安装
+          - **Windows x64 安装版**　下载 `MCL-Setup-x64.exe`，双击安装。
+          - **免安装版**　下载 `MCL-Portable-x64.zip`，完整解压后运行 `MCL.exe`。
+          - **魔兽世界无限服插件**　将 `MCL-AddOn-Forever.zip` 解压到 `_forever_\Interface\AddOns`，重启游戏后用 `/rll` 检查状态。
+          - `SHA256SUMS.txt` 提供以上三个文件的 SHA-256 校验值。
+          
+          ## 战斗复盘与团队管理
+          - 自动监听战斗和聊天日志，关联团队装备、天赋属性、装备掉落与活动账本。
+          - 在地图上回放站位、移动、血量、首领技能范围、点名、连线与倒计时。未记录的扇形角度按示意显示。
+          - 在个人表现中查看 DPS、有效治疗、承伤、打断、驱散、消耗品和点名记录。
+          - 在灭团分析中定位首位死亡与集中减员，展开死亡前 10 秒明细，比较同一首领的多次尝试，导出独立 HTML 复盘报告。
+          
+          升级前建议先备份账本。离线报告包含角色名，分享前请检查内容。
+          '@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
+      - name: Publish the versioned binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 --repo 'hyrlzy666/Micombatlog' --target '867601cfd9ae50b69c69453d0aba917dd39ebf97' --title 'MCL v1.0.0 · 战斗复盘与团队管理' --notes-file release-notes.md dist/MCL-Setup-x64.exe dist/MCL-Portable-x64.zip dist/MCL-AddOn-Forever.zip dist/SHA256SUMS.txt
