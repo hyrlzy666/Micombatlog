@@ -29,13 +29,20 @@ export function readProfile(line){
  const talents=[...raw.matchAll(/\((\d+),(\d+),(\d+)\)/g)].map(m=>m.slice(1,4).map(Number))
  const stats=[2,3,4,5,6,23].map(i=>+fields[i])
  const gear=body.match(/\[\s*\(\d+,\d+,\([^[]*?\]/)?.[0]||''
- const enchants=[...gear.matchAll(/\(\d+,\d+,\((\d*)/g)].map(m=>Number(m[1]))
- return {stats,talents,enchants}
+ const items=[...gear.matchAll(/\((\d+),\d+,\(([^()]*)\)/g)]
+ const enchants=items.map(m=>Number(m[2].split(',')[0]))
+ const hands=items.slice(15,17).map(m=>{
+  if(!Number(m[1]))return null
+  const id=m[2].split(',')[1]||'0'
+  return /^\d{1,7}$/.test(id)?Number(id):-1
+ })
+ return {stats,talents,enchants,...hands.length===2?{hands}:{}}
 }
 export function validProfile(p){
  const num=n=>Number.isSafeInteger(n)&&n>=0&&n<10000000
  return p&&Array.isArray(p.stats)&&p.stats.length===6&&p.stats.every(num)&&
   Array.isArray(p.enchants)&&p.enchants.length<=19&&p.enchants.every(num)&&
+  (p.hands===undefined||Array.isArray(p.hands)&&p.hands.length===2&&p.hands.every(n=>n===null||n===-1||num(n)))&&
   Array.isArray(p.talents)&&p.talents.length<=100&&p.talents.every(a=>Array.isArray(a)&&a.length===3&&a.every(num)&&a[2]<=100)
 }
 export function wclTalents(event){

@@ -3,7 +3,7 @@
 ## Title-zhCN: MCL(micombatlog)
 ## Notes: Start combat and chat logs in raid instances and stop them on exit. /rll
 ## Notes-zhCN: 进入团本自动开启高级战斗日志和聊天日志，离开自动停止。输入 /rll 查看状态。
-## Version: 1.0.0
+## Version: 1.1.0
 ## Author: MCL(micombatlog)
 ## SavedVariables: RaidLedgerLogDB
 

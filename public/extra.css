@@ -142,6 +142,63 @@ button.raidLine:focus-visible{outline-offset:-3px}
 @media(max-width:360px){nav button{font-size:11px}}
 .memberHeader,.gearOverview .panelhead{flex-wrap:wrap}
 .gearOverview{margin-bottom:20px}
+.gearOverview .gearTabs{flex-wrap:wrap}
+.gearOverview .gearThumb{position:relative}
+.ge-ok{color:#74dcb5}
+.ge-missing{color:#ff968a}
+.ge-unknown{color:#edc589}
+.geDot{position:absolute;right:calc(50% - min(50%,18px) - 2px);bottom:-3px;display:grid;place-items:center;width:15px;height:15px;pointer-events:none;font:bold 11px/1 system-ui;border:1px solid currentColor;border-radius:50%;background:#102635;box-shadow:0 1px 4px #000b}
+.geDot.ge-missing{background:#562631;color:#ffb4a6}
+.geDot.ge-unknown{background:#473826}
+.geEffect{display:block;font-size:12px;margin-top:7px;line-height:1.45;overflow-wrap:anywhere}
+.geEffect small{color:var(--gold);margin-left:8px;font-size:12px}
+.geTip{margin:10px 0 2px;padding:8px 10px;background:#213442;color:#a9e9dc;font-size:13px;border-radius:6px;line-height:1.6}
+.geTools,.geCounts,.geMeter,.geSlot>div{display:flex;align-items:center;gap:8px}
+.geTools{flex-wrap:wrap;padding:0 22px 16px;gap:12px;font-size:13px;color:var(--muted)}
+.geCounts{margin-right:auto;gap:6px;flex-wrap:wrap}
+.geCounts button{padding:7px 11px;color:#b6c7db;background:#1e2b3b;border-radius:6px;font-size:13px;gap:6px}
+.geCounts button[aria-pressed=true]{background:#33435a;color:#fff;box-shadow:inset 0 0 0 1px #6683a6}
+.geCounts button[data-ge-filter=missing] b,.geTools em{font-style:normal;color:#ff998d}
+.geTools>span>b{color:#80dcc3}
+.geMember>summary{display:grid;grid-template-columns:16px minmax(135px,1fr) 145px minmax(180px,2fr) auto;gap:12px;align-items:center;padding:14px 22px;border-top:1px solid var(--edge);cursor:pointer;font-size:14px;list-style:none}
+.geMember>summary::-webkit-details-marker{display:none}
+.geMember>summary:hover,.geMember[open]>summary{background:#202c3c}
+.geMember>summary>b{overflow-wrap:anywhere}
+.geMember>summary .ico{width:15px;color:var(--muted)}
+.geMember[open]>summary .ico{transform:rotate(90deg);color:var(--gold)}
+.geBrief,.geMeter{font-size:13px}
+.geMeter{font-variant-numeric:tabular-nums;color:#c0d4df;white-space:nowrap}
+.geMeter>i{display:block;height:6px;width:70px;border-radius:4px;background:#394659;overflow:hidden}
+.geMeter>i>i{display:block;height:100%;background:#68cfba}
+.geGrid{padding:14px 20px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;background:#101620}
+.geSlot{border-radius:8px;padding:10px 12px;background:#1a2533;min-width:0;border:1px solid #2b3a4c}
+.geSlot>div{justify-content:space-between;margin-bottom:6px}
+.geSlot small{font-size:12px}
+.geSlot>.geTemp,.geSlot>small{display:block;margin-top:6px;color:#a4b7d1}
+.geState-missing{background:#30232d;border-color:#723d46}
+.geState-skip,.geState-empty{background:#141d28}
+.geState-empty>small{display:none}
+@media(max-width:1100px){.geGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){
+ .geGrid{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}
+ .geMember>summary{grid-template-columns:14px minmax(0,1fr) auto;gap:7px;padding:12px}
+ .geBrief{grid-column:2/-1}
+ .geMember>summary .amber{grid-column:2/-1;font-size:12px}
+ .geTools{padding:0 12px 12px}
+ .geCounts button{font-size:12px;padding:6px 8px}
+ .geDot{width:12px;height:12px;font-size:9px}
+}
+@media(max-width:520px){
+ .gearOverview .gearTabs{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ .geGrid{padding:8px;gap:6px}
+ .geSlot{padding:8px}
+ .geSlot .gearItem{padding:0;gap:3px;align-items:flex-start}
+ .geSlot .gearItem .wh{gap:5px;font-size:12px}
+ .geSlot .gearItem .item{width:24px;height:24px}
+ .geSlot .gearItem small{display:none}
+ .geEffect small{display:block;margin-left:0}
+ .geMeter>i{width:42px}
+}
 .gearBar,.gearTabs,.gearFilters,.gearWho,.gearFightHead{display:flex;align-items:center;gap:12px}
 .gearBar,.gearFightHead{flex-wrap:wrap;justify-content:space-between;padding:16px 22px}
 .gearTabs{gap:4px;padding:4px;background:#0e141e;border-radius:10px}

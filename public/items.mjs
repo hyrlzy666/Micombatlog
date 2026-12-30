@@ -48,8 +48,9 @@ export function createItems({$,esc,api,icon}){
  }
  const idFor=e=>e.itemId||resolve(e.name)
  const pic=d=>'<img alt="" loading="lazy" class="item q'+(d.quality-1)+'" src="/icon/'+d.id+'">'
- function info(d){
+ function info(d,enchant=''){
   return `<div class="whTitle">${pic(d)}<div><b class="q${d.quality-1}">${esc(d.name)}</b><small>${d.title!==d.name?esc(d.title)+' · ':''}#${d.id}</small></div></div>
+  ${enchant?'<div class="geTip">'+esc(enchant)+'</div>':''}
   <div class="whStats">${d.desc.map((s,i)=>'<div class="'+(!i?'amber':/^(装备：|使用|命中率|\()/.test(s)?'green':'')+'">'+esc(s.replace(/(绑定|装备唯一)(?=\S)/g,'$1 · '))+'</div>').join('')}</div>
   <a href="${url(d.id)}" target="_blank" rel="noopener noreferrer">Wowhead · 无限服 ↗</a> <small>${d.stale?'离线缓存 · ':''}${new Date(d.fetched).toLocaleDateString()}</small>`
  }
@@ -80,7 +81,7 @@ export function createItems({$,esc,api,icon}){
   hide();hoverTarget=el
   hoverTimer=setTimeout(()=>{
    if(!el.isConnected||!el.matches(':hover')||$('dialog').open)return
-   tip.innerHTML=info(d);tip.hidden=false
+   tip.innerHTML=info(d,el.closest('[data-enchant]')?.dataset.enchant);tip.hidden=false
    const rect=el.getBoundingClientRect()
    tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,rect.right+12)+'px'
    tip.style.top=Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,rect.top))+'px'

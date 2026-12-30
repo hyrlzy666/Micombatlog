@@ -73,6 +73,7 @@ export function mergeFights(r,selected,names,uid,allowExisting=false){
    if(old){
     if(JSON.stringify(old.gear)!==JSON.stringify(p.gear))throw Error('同一场战斗已有不同快照，请先核对 '+p.person)
     if(p.profile&&!old.profile){old.profile=p.profile;count++}
+    else if(p.profile?.hands&&old.profile&&!old.profile.hands){old.profile.hands=p.profile.hands;count++}
     continue
    }
    dst.people.push(p);count++

@@ -1,4 +1,4 @@
-MCL(micombatlog)  |  1.0.0
+MCL(micombatlog)  |  1.1.0
 Windows 10 / 11 64 位（x64）
 
 快速开始

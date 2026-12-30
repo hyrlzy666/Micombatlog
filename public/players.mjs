@@ -1,5 +1,6 @@
 import {characterUI} from './talent-ui.mjs'
 import {slots,reports} from './gear.mjs'
+import {enchantSlots,enchantReport,linkHands,temporaryName} from './enchants.mjs'
 import {gold} from './model.mjs'
 export function createPlayers({$,esc,icon,btn,raid,raids,all,can,model,commit,uid,api,modal,toast,entry,items,exportRows}){
  const character=characterUI({esc,api,modal})
@@ -35,7 +36,7 @@ export function createPlayers({$,esc,icon,btn,raid,raids,all,can,model,commit,ui
    <div class="panelhead"><h2>${icon('shield')}全团装备</h2><div class="actions">${controls}</div></div>
    ${!fights.length?'<div class="empty">本场活动尚无装备快照</div>':`
    <div class="gearBar">
-    <div class="gearTabs"><button id="gearStart" type="button">全团初始装备</button><button id="gearLog" type="button">逐场换装</button><button id="gearTraits" type="button">天赋与属性</button></div>
+    <div class="gearTabs"><button id="gearStart" type="button">全团初始装备</button><button id="gearEnchants" type="button">附魔检查</button><button id="gearLog" type="button">逐场换装</button><button id="gearTraits" type="button">天赋与属性</button></div>
     <small>${players.length} 人 · ${fights.length} 场战斗 · ${changed} 人换装 · ${total} 处栏位变化</small>
    </div>
    <div class="gearFilters">
@@ -48,79 +49,181 @@ export function createPlayers({$,esc,icon,btn,raid,raids,all,can,model,commit,ui
   const picker=$('#gearBattle'),member=$('#gearPlayer'),content=$('#gearContent')
   const fightTime=f=>f.stamp.match(/\d{1,2}:\d\d:\d\d/)?.[0]||f.stamp
   const title=(f,i)=>`${i+1}. ${fightTime(f)} · ${f.boss} · ${f.result}`
-  const equipment=(id,lvl)=>id?`<button type="button" class="gearItem" data-item="${id}">${items.cell(id)}${lvl?`<small>${lvl}</small>`:''}</button>`:'<span class="muted">空</span>'
+  const equipment=(id,lvl,c,temp)=>id?`<button type="button" class="gearItem" data-item="${id}" data-enchant="${esc([enchLabel(c),temp&&'临时 · '+temp].filter(Boolean).join('　'))}">${items.cell(id)}${lvl?`<small>${lvl}</small>`:''}</button>`:'<span class="muted">空</span>'
   const matching=row=>member.value===''||players[Number(member.value)]===row.player
-  let logMode=false,traits=false
+  let logMode=false,traits=false,enchants=false,filter='all'
+  const previous=new Map(),weaponCache=new Map(),rangedChecks=new Map()
+  for(const player of players)player.snapshots.forEach((s,i)=>previous.set(s,player.snapshots[i-1]))
+  const audit=s=>enchantReport(s,previous.get(s),items.known)
+  const relevant=c=>c&&['ok','missing','unknown'].includes(c.kind)
+  const enchLabel=c=>relevant(c)?'永久附魔 · '+c.text+(c.id&& !c.text.startsWith('附魔 #')?'  #'+c.id:''):''
+  const badge=c=>relevant(c)?`<i class="geDot ge-${c.kind}" aria-label="${esc(enchLabel(c))}">${c.kind==='ok'?'✓':c.kind==='missing'?'!':'?'}</i>`:''
+  const line=c=>relevant(c)?`<span class="geEffect ge-${c.kind}">${esc(c.text)}${c.before?'<small>原为 '+esc(c.before.text)+'</small>':''}</span>`:''
+  const handKey=s=>s.stamp.split('.')[0]+'|'+s.boss
+  const hands=({snap,player})=>snap.profile?.hands||weaponCache.get(handKey(snap))?.data?.get(player.name)
+  const temporary=(row,i)=>{
+   if(i!==15&&i!==16||!row.snap.gear[i]?.[0])return ''
+   const data=hands(row)
+   return !data&&weaponCache.get(handKey(row.snap))?.loading?'读取中…':temporaryName(data?.[i-15])
+  }
+  const chooseRows=f=>(f?.rows||players.map(player=>({player,snap:player.snapshots[0]}))).filter(matching)
+  let version=0,shown=[],pending=false
+  function prepare(rows,token){
+   const jobs=new Set()
+   for(const {snap} of rows){
+    for(const check of [snap,previous.get(snap)]){
+     const ranged=check?.gear[17]?.[0]
+     if(!ranged||items.known.has(ranged)||check.profile?.enchants?.[17])continue
+     if(!rangedChecks.has(ranged))rangedChecks.set(ranged,items.get(ranged).finally(()=>rangedChecks.set(ranged,null)))
+     if(rangedChecks.get(ranged))jobs.add(rangedChecks.get(ranged))
+    }
+    if(!enchants||snap.profile?.hands)continue
+    const key=handKey(snap)
+    if(!weaponCache.has(key)){
+     const matches=(activity.pulls||[]).filter(p=>p.stamp+'|'+p.boss===key&&p.key)
+     const entry={loading:matches.length===1}
+     weaponCache.set(key,entry)
+     if(entry.loading){
+      const p=matches[0]
+      entry.pending=api('replay/'+p.key).then(d=>{entry.data=linkHands(p,d)}).finally(()=>{entry.loading=false})
+     }
+    }
+    const entry=weaponCache.get(key)
+    if(entry.loading)jobs.add(entry.pending)
+   }
+   pending=jobs.size>0
+   if(pending)Promise.allSettled(jobs).then(()=>{
+    if(token===version&&content.isConnected)update(true)
+   })
+  }
+  function enchantPage(rows){
+   const group=rows.map(row=>({...row,...audit(row.snap)}))
+   const n=key=>group.filter(r=>r[key].length).length
+   const ok=group.reduce((n,r)=>n+r.ok,0),miss=group.reduce((n,r)=>n+r.missing.length,0)
+   const filters=[['all','全部团员',group.length],['missing','缺少附魔',n('missing')],['complete','附魔齐全',group.filter(r=>r.complete).length],['unknown','待确认',n('unknown')],['changed','附魔变化',n('changed')]]
+   shown=group.filter(r=>filter==='all'||(filter==='complete'?r.complete:r[filter].length))
+   return `<div class="geTools">
+    <div class="geCounts">${filters.map(([key,title,count])=>`<button data-ge-filter="${key}" aria-pressed="${filter===key}">${title} <b>${count}</b></button>`).join('')}</div>
+    <span>已附魔 <b>${ok} / ${ok+miss}</b> · 缺 <em>${miss}</em> 处</span>
+    <button class="small" data-ge-export ${shown.length&&!pending?'':'disabled'}>${icon('download')}${pending?'读取中…':'导出明细'}</button>
+   </div><div class="geRows">${shown.map((row,index)=>{
+    const {player,snap,slots:cells,missing,unknown,changed,complete,ok,total}=row
+    const brief=[missing.length&&'缺少 · '+missing.map(c=>slots[c.i]).join('、'),unknown.length&&'待确认 · '+unknown.map(c=>slots[c.i]).join('、'),complete&&'永久附魔齐全'].filter(Boolean).join('　')
+    const ids=[...new Set([...enchantSlots,...cells.filter(c=>c.kind==='ok').map(c=>c.i)])]
+    return `<details class="geMember" data-name="${esc(player.name)}" ${index===0?'open':''}>
+     <summary>${icon('chevron-right')}<b>${esc(player.name.replace(/-普通-CN$/,''))}</b>
+     <span class="geMeter"><i><i style="width:${total?100*ok/total:0}%"></i></i>${total?ok+' / '+total:'—'}</span>
+     <span class="geBrief ge-${missing.length?'missing':complete?'ok':'unknown'}">${brief||'无可检查装备'}</span>
+     ${changed.length?'<span class="amber">'+changed.length+' 处变化</span>':''}</summary>
+     <div class="geGrid">${ids.map(i=>{
+      const c=cells[i],temp=temporary(row,i)
+      if(!c)return ''
+      return `<div class="geSlot geState-${c.kind}"><div><small>${slots[i]}</small>${c.id>0?'<small>#'+c.id+'</small>':''}</div>
+       ${equipment(c.item,snap.gear[i][1],c,temp)}
+       ${line(c)||'<small>'+esc(c.text)+'</small>'}
+       ${temp?'<small class="geTemp">临时 · '+esc(temp)+'</small>':''}</div>`
+     }).join('')}</div></details>`
+   }).join('')||'<div class="empty">没有符合条件的团员</div>'}</div>`
+  }
+  function exportEnchants(){
+   exportRows([['角色','战斗时间','首领','栏位','物品 ID','装备','附魔 ID','永久附魔','变更前附魔','临时附魔'],...shown.flatMap(r=>r.slots
+    .filter(c=>enchantSlots.includes(c.i)||c.kind==='ok').map(c=>[r.player.name,r.snap.stamp,r.snap.boss,slots[c.i],c.item||'',items.known.get(c.item)?.name||'',c.id||'',c.text,c.before?.text||'',temporary(r,c.i)]))])
+  }
   function snapshot(f){
-   const rows=(f?.rows||players.map(player=>({player,snap:player.snapshots[0]}))).filter(matching)
+   const rows=chooseRows(f)
    if(traits)return character.overview(rows)
    if(!rows.length)return '<div class="empty">该团员本场没有装备快照</div>'
+   prepare(rows,version)
+   if(enchants)return enchantPage(rows)
    return `<div class="gearMatrix"><div class="gearStrip gearLegend"><span>角色 / 服务器</span>${slots.map(s=>`<span>${s}</span>`).join('')}</div>
     ${rows.map(({player,snap},index)=>{
      const parts=player.name.replace(/-普通-CN$/,'').split('-')
+     const checks=audit(snap)
      const marked=i=>snap.changes.some(c=>c.i===i)?'gearChanged':''
-     return `<details class="gearMember" ${index===0?'open':''}>
+     return `<details class="gearMember" data-name="${esc(player.name)}" ${index===0?'open':''}>
       <summary class="gearStrip"><span class="gearWho">${icon('chevron-right')}<span><b>${esc(parts[0])}</b><small>${esc(parts.slice(1).join('-'))}</small></span></span>
-       ${slots.map((label,i)=>`<span class="gearThumb ${marked(i)}">${snap.gear[i]?.[0]?items.cell(snap.gear[i][0],'icon'):'–'}</span>`).join('')}
+       ${slots.map((label,i)=>`<span class="gearThumb ${marked(i)}" data-enchant="${esc(enchLabel(checks.slots[i]))}">${snap.gear[i]?.[0]?items.cell(snap.gear[i][0],'icon'):'–'}${badge(checks.slots[i])}</span>`).join('')}
       </summary>
       ${snap.profile?character.detail(snap):''}
-      <div class="gearDetails">${snap.gear.map(([id,lvl],i)=>`<div class="${marked(i)}"><small>${slots[i]}</small>${equipment(id,lvl)}</div>`).join('')}</div>
+      <div class="gearDetails">${snap.gear.map(([id,lvl],i)=>`<div class="${marked(i)}"><small>${slots[i]}</small>${equipment(id,lvl,checks.slots[i])}${line(checks.slots[i])}</div>`).join('')}</div>
      </details>`
     }).join('')}</div>`
   }
   function timeline(){
+   prepare(fights.flatMap((f,i)=>picker.value===''||i===+picker.value?f.rows.filter(matching):[]),version)
    return fights.map((f,i)=>{
     if(picker.value!==''&&+picker.value!==i)return ''
     const swaps=f.swaps.filter(matching)
     const present=f.rows.filter(matching)
+    const changes=present.flatMap(({player,snap})=>audit(snap).changed.map(c=>({...c,player})))
+    const sameItem=changes.filter(c=>c.item===c.before.item)
     const baseline=present.length&&present.every(({player,snap})=>player.snapshots[0]===snap)
     const note=!present.length?'本场无快照':baseline?'初始装备基准':swaps.length?new Set(swaps.map(s=>s.player)).size+' 人 · '+swaps.length+' 处变化':'无换装'
     return `<section class="gearFight">
      <div class="gearFightHead"><b>${i+1}. ${esc(f.boss)}</b><small>${esc(fightTime(f))}</small>
       <span class="${f.result==='击杀'?'green':'muted'}">${esc(f.result)}</span>
       <span class="${swaps.length?'amber':'muted'}">${note}</span>
+      ${changes.length?`<button class="small" data-ge-view="${i}">${changes.length} 处附魔变化</button>`:''}
       <button class="small" data-gear-view="${i}">查看配装</button></div>
-     ${swaps.map(c=>`<div class="gearSwap"><span>${esc(c.player.name.replace(/-普通-CN$/,''))}</span><small>${slots[c.i]}</small>
-      ${equipment(c.old)}<span class="amber">→</span>${equipment(c.id)}</div>`).join('')}
+     ${[...swaps,...sameItem].map(c=>{
+      const effect=changes.find(e=>e.player===c.player&&e.i===c.i)
+      const side=(item,meta)=>`<div>${equipment(item,null,meta)}${meta?`<span class="geEffect ge-${meta.kind}">${esc(meta.text)}</span>`:''}</div>`
+      return `<div class="gearSwap"><span>${esc(c.player.name.replace(/-普通-CN$/,''))}</span><small>${slots[c.i]}${c.before?' · 仅附魔':''}</small>
+       ${side(c.old??c.item,effect?.before)}<span class="amber">→</span>${side(c.item??c.id,effect)}</div>`
+     }).join('')}
     </section>`
    }).join('')
   }
-  function update(){
-   $('#gearStart').setAttribute('aria-pressed',String(!logMode&&!traits))
+  function update(preserve=false){
+   version++
+   const open=preserve===true?new Set([...content.querySelectorAll('details[data-name][open]')].map(el=>el.dataset.name)):null
+   $('#gearStart').setAttribute('aria-pressed',String(!logMode&&!traits&&!enchants))
+   $('#gearEnchants').setAttribute('aria-pressed',String(enchants))
    $('#gearTraits').setAttribute('aria-pressed',String(traits))
    $('#gearLog').setAttribute('aria-pressed',String(logMode))
-   const note=traits?'按团员开战时的快照展示。绿色和红色数字表示与该团员上次参战相比的变化。展开角色查看天赋节点。':logMode?'按每位团员相邻两次开战快照的物品 ID 比较，含未击杀场次。戒指和饰品按栏位分别统计。':
-    (picker.value==='initial'?'每位团员首次参战时的穿戴。':'金色边框标记与上一次快照不同的栏位。')+'点击角色行展开物品名称和等级，点击装备查看属性。'
+   const note=enchants?'按开战快照检查永久附魔，含护甲片和瞄准镜。空槽、无需附魔和待确认部位不计入覆盖率。武器油、磨刀石等单独显示。变化与上次参战比较。':
+    traits?'按团员开战时的快照展示。绿色和红色数字表示与该团员上次参战相比的变化。展开角色查看天赋节点。':logMode?'比较每位团员相邻两次开战快照，含未击杀场次。仅改变永久附魔时单独标记，不计入换装次数。':
+    (picker.value==='initial'?'每位团员首次参战时的穿戴。':'金色边框标记与上一次快照不同的栏位。')+'<span class="ge-ok">✓ 已附魔</span>　<span class="ge-missing">! 缺少附魔</span>　<span class="ge-unknown">? 待确认</span>　展开角色查看附魔效果。'
    content.innerHTML='<p class="expl">'+note+'</p>'+(logMode?timeline():snapshot(picker.value==='initial'?null:fights[+picker.value]))
+   if(open)for(const d of content.querySelectorAll('details[data-name]'))d.open=open.has(d.dataset.name)
    items.hydrate();character.hydrate()
   }
   function switchMode(next,index=next===true?'':'initial'){
    logMode=next===true
    traits=next==='talents'
+   enchants=next==='enchants'
+   filter='all'
    const url=new URL(location.href)
-   if(next)url.searchParams.set('view',traits?'talents':'changes')
+   if(next)url.searchParams.set('view',traits?'talents':enchants?'enchants':'changes')
    else url.searchParams.delete('view')
    if(url.href!==location.href)history.replaceState(null,'',url)
    picker.replaceChildren()
    if(logMode)picker.add(new Option('全部战斗',''))
-   else picker.add(new Option(traits?'每人首次参战':'全团初始装备','initial'))
+   else picker.add(new Option(traits||enchants?'每人首次参战':'全团初始装备','initial'))
    fights.forEach((f,i)=>{
     const changes=f.rows.filter(r=>r.snap.delta.talents.length).length
-    picker.add(new Option(title(f,i)+(traits&&changes?' · '+changes+' 人调整天赋':''),i))
+    const count=enchants?f.rows.filter(r=>audit(r.snap).changed.length).length:0
+    picker.add(new Option(title(f,i)+(traits&&changes?' · '+changes+' 人调整天赋':count?' · '+count+' 人附魔变化':''),i))
    })
    picker.value=String(index)
    update()
   }
   $('#gearStart').onclick=()=>switchMode(false)
+  $('#gearEnchants').onclick=()=>switchMode('enchants',picker.value||'initial')
   $('#gearLog').onclick=()=>switchMode(true)
   $('#gearTraits').onclick=()=>switchMode('talents',picker.value||'initial')
   picker.onchange=member.onchange=update
   content.onclick=e=>{
+   const chip=e.target.closest('[data-ge-filter]')
+   if(chip){filter=chip.dataset.geFilter;update();return}
+   if(e.target.closest('[data-ge-export]')){exportEnchants();return}
+   const changes=e.target.closest('[data-ge-view]')
+   if(changes){switchMode('enchants',changes.dataset.geView);filter='changed';update();picker.scrollIntoView({block:'center'});return}
    const button=e.target.closest('[data-gear-view]')
    if(button){switchMode(false,button.dataset.gearView);picker.scrollIntoView({block:'center'})}
   }
   const view=new URLSearchParams(location.search).get('view')
-  switchMode(view==='talents'?'talents':view==='changes')
+  switchMode(view==='talents'||view==='enchants'?view:view==='changes')
  }
  function drawList(){
   $('#membersList').innerHTML='<div class="memberRow labels"><span>角色 / 参团</span><span>个人收入</span><span>个人支出</span><span>净额</span><span>获得装备</span><span>换装部位次数</span><span></span></div>'+ (names().map(p=>`<button class="memberRow" data-person="${esc(p.name)}"><div><b>${esc(p.name)}</b><small>${p.raids.size} 场活动 · ${p.snapshots.length} 次快照</small></div>
@@ -180,7 +283,7 @@ export function createPlayers({$,esc,icon,btn,raid,raids,all,can,model,commit,ui
     if(a==='detailCsv')return exportRows([['角色','日期','活动','时间','项目','变化','说明'],...events(p).map(x=>x.csv)])
     if(a==='personMoney'||a==='personLoot')return entry(a==='personMoney'?'in':'loot',{person:selected,scope:'personal'})
     if(item){
-      try{modal('装备属性',items.info(await items.get(+item)))}catch(err){toast(err.message)}
+      try{modal('装备属性',items.info(await items.get(+item),b.dataset.enchant))}catch(err){toast(err.message)}
       return
     }
     if(a==='removeFight'){

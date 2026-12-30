@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("MCL(micombatlog)安装程序")]
 [assembly: AssemblyProduct("MCL(micombatlog)")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 static class Setup {
     const string Title = "MCL(micombatlog)";
