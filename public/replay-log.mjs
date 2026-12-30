@@ -30,6 +30,7 @@ export async function indexLog(file,progress=()=>{}){
   if(a[0]==='ENCOUNTER_START'){
    finish(offset,t,'未结束')
    open={offset,start:t,id:a[1],boss:a[2]||'未知首领',stamp:line.match(stamp)[0].trim().split('.')[0].replace(/[+-]\d+(?::\d+)?$/,'')}
+   if(Number(a[5])>0)open.instanceId=Number(a[5])
   }else if(a[0]==='ENCOUNTER_END'&&open?.id===a[1])finish(end,t,a[5]==='1'?'击杀':'未击杀')
  }
  let last=''
@@ -114,9 +115,22 @@ export function readPreparation(raw){
 // never import pre-pull amounts, casts or positions.
 export const ownerLookback=2*1024*1024
 const companion=id=>/^(Pet|Creature)-/.test(id)
+const auraKinds=new Map([
+ ['SPELL_AURA_APPLIED','+'],['SPELL_AURA_REFRESH','~'],['SPELL_AURA_REMOVED','-'],
+ ['SPELL_AURA_APPLIED_DOSE','↑'],['SPELL_AURA_REMOVED_DOSE','↓'],
+ ['SPELL_AURA_BROKEN','-'],['SPELL_AURA_BROKEN_SPELL','-']
+])
+const controlKinds=new Map([['SPELL_INTERRUPT','打断'],['SPELL_DISPEL','驱散'],['SPELL_STOLEN','偷取'],['SPELL_DISPEL_FAILED','失败']])
+const spellNumber=v=>/^[1-9]\d{0,6}$/.test(v)?Number(v):0
 export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,pull.offset-ownerLookback),pull.offset)){
  const units=new Map(),events=[],deaths=[],lastHit=new Map(),incoming=new Map()
  const preparations=new Map(),shields=new Map()
+ const taken=[],auras=[],controls=[],names=new Map()
+ function remember(id,name){
+  if(!id||!name||name==='nil'||!(/^(Player|Creature|Vehicle|Pet)-/.test(id)))return null
+  names.set(id,name)
+  return id
+ }
  const owners=new Map(),summoners=new Map(),pets=new Map()
  function bind(id,parent){
   if(!companion(id)||!(parent?.startsWith('Player-')||companion(parent)))return
@@ -172,7 +186,7 @@ export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,
   // Count only the actual absorbed amount, never the incoming attack's
   // original size, the absorption field of a damage event or the aura cast.
   if(!shields.has(sourceId))shields.set(sourceId,{source,output:[]})
-  shields.get(sourceId).output.push([t,1,amount,0,spell,true])
+  shields.get(sourceId).output.push([t,1,amount,0,spell,true,null,a[5],spellId])
   received(a[5],{t,spell,spellId,source,sourceId,heal:true,absorb:true,amount,excess:0,hp:null})
  }
  function line(s){
@@ -189,6 +203,22 @@ export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,
   }
   if(kind==='SPELL_ABSORBED')return absorb(fields(raw.trimEnd()),t)
   if(kind==='SPELL_SUMMON')return summon(fields(raw.trimEnd()))
+  // Extra analytical events must not change actor order, focus or class inference.
+  if(auraKinds.has(kind)||controlKinds.has(kind)){
+   const a=fields(raw.trimEnd()),spell=spellNumber(a[9])
+   const src=remember(a[1],a[2]),dst=remember(a[5],a[6])
+   if(dst&&spell&&auraKinds.has(kind)){
+    const type=a[kind==='SPELL_AURA_BROKEN_SPELL'?15:12]
+    if(type==='BUFF'||type==='DEBUFF'){
+     const op=auraKinds.get(kind)
+     const dose=op==='↑'||op==='↓'?Math.max(0,parseInt(a[13])||0):null
+     auras.push([t,src,dst,spell,a[10],type==='DEBUFF'?1:0,op,dose])
+    }
+   }else if(src&&dst&&spell&&controlKinds.has(kind)){
+    controls.push([t,src,dst,spell,a[10],controlKinds.get(kind),spellNumber(a[12]),a[13]])
+   }
+   if(kind!=='SPELL_INTERRUPT')return
+  }
   if(!sample.test(kind)&&!['UNIT_DIED','SPELL_CAST_START','SPELL_INTERRUPT','SPELL_RESURRECT'].includes(kind))return
   const a=fields(raw.trimEnd())
   const src=unit(a[1],a[2]),dst=unit(a[5],a[6])
@@ -219,7 +249,8 @@ export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,
     const actor=src?.player?src:pet(a[1],a[2])
     if(kind==='SWING_DAMAGE_LANDED'&&!src?.player)actor.landed=true
     actor[key]??=[]
-    actor[key].push([t,heal?1:0,amount-excess,heal?excess:0,swing?'近战攻击':a[10]||'未知技能'])
+    remember(dst.id,dst.name)
+    actor[key].push([t,heal?1:0,amount-excess,heal?excess:0,swing?'近战攻击':a[10]||'未知技能',false,null,dst.id,swing?0:spellNumber(a[9])])
    }
   }
   if(dst?.player&&(heal||hit.test(kind)||kind==='SWING_DAMAGE')){
@@ -233,6 +264,7 @@ export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,
    if(!heal)lastHit.set(dst.id,{t,spell,source,spellId})
    const amount=Number(a[start]),excess=Math.max(0,Number(a[start+2])||0)
    if(Number.isSafeInteger(amount)&&amount>=0){
+    if(!heal)taken.push([t,remember(a[1],source),dst.id,spellId,spell,amount,Math.min(amount,excess),kind==='SWING_DAMAGE'])
     const hp=block&&a[k]===dst.id&&+a[k+3]>0&&+a[k+2]>=0?+a[k+2]:null
     received(dst.id,{t,spell,spellId,source,sourceId:a[1],heal,amount,excess,hp,rawSwing:kind==='SWING_DAMAGE'})
    }
@@ -319,7 +351,18 @@ export async function readPull(file,pull,roster=[],before=file.slice(Math.max(0,
   p.label=players.some(o=>o!==p&&o.name.split('-')[0]===short)?p.name:short
  }
  for(const n of enemies)n.label=n.name
- return {players,enemies,focus:focus.map(e=>e.id),events:events.sort(byTime),deaths:deaths.sort(byTime),includesAbsorbs:true,includesPets:true}
+ const sort=(a,b)=>a[0]-b[0]
+ const actorIds=new Set([...players,...enemies].map(u=>u.id))
+ const analysis={
+  names:Object.fromEntries([...names].filter(([id])=>!actorIds.has(id))),
+  taken:taken.filter(e=>!hasLanded||!e[7]).map(e=>e.slice(0,7)).sort(sort),
+  auras:auras.sort(sort),
+  controls:controls.sort(sort).map(e=>{
+   const parent=ownerId(e[1])
+   return parent&&actorIds.has(parent)?[...e,parent]:e
+  })
+ }
+ return {players,enemies,focus:focus.map(e=>e.id),events:events.sort(byTime),deaths:deaths.sort(byTime),includesAbsorbs:true,includesPets:true,analysis}
 }
 
 export function indexAt(list,t){

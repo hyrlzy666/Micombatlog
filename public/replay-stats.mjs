@@ -1,4 +1,5 @@
 import {classes as talentClasses} from './talent.mjs'
+import {setupAnalysis} from './replay-analysis-ui.mjs'
 
 const format=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0})
 const number=n=>format.format(n)
@@ -96,7 +97,8 @@ export function liveSummary(players,now,selected=null){
  return {rows,team,rates:selected?rates:teamRates,teamRates,start:0,end:now,span:now}
 }
 
-export function setupStats(root,{esc,clock,seek,select,classes}){
+export function setupStats(root,options){
+ const {esc,clock,seek,select,classes}=options
  root.innerHTML=`<section class="panel rsChart">
   <div class="rsBar">
    <h2><button class="rsHeading" type="button" aria-pressed="false">战斗统计</button></h2>
@@ -117,12 +119,17 @@ export function setupStats(root,{esc,clock,seek,select,classes}){
   </div>
   <div class="rsInfo"><span></span><small>点击曲线查看实时数据 · 拖选区间放大 · 点击团员查看技能</small></div>
  </section>
+ <section class="panel raPanel"></section>
  <div class="rsBoards"></div>
  <p class="rsRule"><span></span>对怪物的伤害扣除过量伤害，对玩家的治疗扣除过量治疗。<span class="rsPetRule"></span><span class="rsAbsorbRule"></span></p>
  <div class="rsMissing panel" hidden>这场旧回放没有伤害和治疗明细。可在团队总览补录原战斗日志，或用临时预览查看。</div>`
  const $=s=>root.querySelector(s),plot=$('.rsPlot'),hit=$('.rsHit'),svg=$('svg'),cursor=$('.rsCursor')
  const guide=$('.rsGuide'),tip=$('.rsTip'),brush=$('.rsBrush'),reset=$('.rsReset'),person=$('.rsPerson')
  const boards=$('.rsBoards'),interval=$('select'),buttons=[...root.querySelectorAll('[data-metric]')]
+ const analysis=setupAnalysis($('.raPanel'),{...options,knownBuffs,range:(a,b)=>{
+  if(a>=b)return
+  start=a;end=b;setLive(false);seek(a)
+ }})
  const heading=$('.rsHeading'),liveButton=$('.rsLive'),fullButton=$('.rsFull')
  let live=false,lastTick=-1,lastPaint=0,pressed=false,includesAbsorbs=false
  let players,duration,start,end,selected,stats,drag,now=0,timer,active=false
@@ -140,9 +147,11 @@ export function setupStats(root,{esc,clock,seek,select,classes}){
   $('.rsAbsorbRule').textContent=includesAbsorbs?'护盾按实际吸收时间计入施盾者的有效治疗。过量率为过量治疗占有效治疗与过量治疗之和的比例。':'此旧回放未统计护盾吸收，可从团队总览补录原日志。'
   $('.rsMissing').hidden=active
   $('.rsChart').hidden=boards.hidden=$('.rsRule').hidden=!active
+  analysis.load(data,pull)
   if(active)render()
  }
  function update(t,chosen,playing=false){
+  analysis.update(t,chosen?.player?chosen:null,live,start,end,playing)
   if(!active)return
   now=t
   const next=chosen?.player?chosen:null
@@ -180,6 +189,7 @@ export function setupStats(root,{esc,clock,seek,select,classes}){
   lastTick=now;lastPaint=performance.now()
   buttons.forEach((b,k)=>b.querySelector('strong').textContent=rate(live?view.rates[k]:view.total[k]*1000/view.span)+' '+units[k])
   $('.rsInfo span').textContent=(selected?selected.label:'全团')+' · '+(live?'开战至 '+clock(now)+' · '+(view.span/1000).toFixed(1)+' 秒':clock(start)+' – '+clock(end)+' · '+(stats.span/1000).toFixed(1)+' 秒')
+  if(boards.hidden)return
   const focus=document.activeElement
   const focused=boards.contains(focus)&&focus.dataset.index
   const side=focused&&focus.closest('.rsBoard1')?1:0
@@ -290,6 +300,7 @@ export function setupStats(root,{esc,clock,seek,select,classes}){
  function setLive(on){
   live=on;render();update(now,selected)
  }
+ $('.raPanel').addEventListener('overview',paintNumbers)
  function seekLive(t){
   if(!live)setLive(true)
   seek(t)
@@ -319,6 +330,7 @@ export function setupStats(root,{esc,clock,seek,select,classes}){
  })
  new ResizeObserver(chart).observe(plot)
  function clear(){
+  analysis.clear()
   clearDrag();active=false;players=selected=stats=null
   svg.replaceChildren();boards.replaceChildren()
  }
@@ -344,6 +356,8 @@ const raidBuffs=[
  ['王者',[20217,25898]],['力量',[19740,19834,19835,19836,19837,19838,25291,25782,25916]],
  ['智慧',[19742,19850,19852,19853,19854,25290,25894,25918]]
 ]
+const knownBuffs={...Object.fromEntries(raidBuffs.flatMap(([name,ids])=>ids.map(id=>[id,name]))),
+ ...Object.fromEntries(foodAuras.map(id=>[id,'饱食'])),...flaskNames,...foodNames,...elixirNames,...extras}
 const battleGroups=[
  ['爆发药水',[6612,6613,11406,17528,1251919,1251922,1251923,1251924,1251931,1251932,1251933,1251935,1251936,1251937,1251938,1251940,1251942,1251944,1251945,1251946,1251947,1251948,1252525,1252554,1252559]],
  ['恢复药水',[439,440,441,438,2024,437,2370,29236,2023,4042,11903,11387,17530,17531,17534,18832,21393,21394,21395,21396,22729,1231578,1231583,1244433,1295688,1309725,1312698,1312702]],

@@ -4,6 +4,76 @@
  nav{gap:clamp(10px,1.5vw,24px)}
  nav button{font-size:14px;gap:6px}
 }
+.raPanel{margin-top:14px;overflow:hidden;min-width:0;container-type:inline-size}
+#rpEffects{margin-top:12px;padding:10px 14px;font-size:12px;color:var(--muted);min-width:0}
+.raEffectBar,.raEffectList,.raEffectList button{display:flex;align-items:center;gap:8px}
+.raEffectBar{flex-wrap:wrap}
+.raEffectBar b{font-size:14px;color:var(--text);margin-right:4px}
+#rpEffects .raEffectBar button{font-size:12px;padding:4px 8px;color:#a7bad1;border-radius:5px}
+#rpEffects .raEffectBar [data-all]{margin-left:auto;color:var(--gold)}
+#rpEffects .raEffectBar [aria-pressed=true]{background:#2c4057;color:#fff}
+.raEffectBar small{display:inline}
+.raEffectList{overflow:auto;min-height:40px;margin-top:5px;scrollbar-width:thin;gap:6px}
+#rpEffects .raEffectList button{flex:none;white-space:nowrap;gap:6px;font-size:12px;color:#e7edf6;background:#101b2b;border:1px solid #33445b;padding:4px 8px 4px 4px;border-radius:6px}
+#rpEffects .raEffectList button.harm{background:#291e2a;border-color:#5c3844}
+#rpEffects .raEffectList button.help{background:#132b2a;border-color:#25534c}
+.raEffectList b{color:#efcb84;font-size:11px}
+.raEffectList .rpAbilityIcon{width:22px;height:22px}
+@media(max-width:450px){#rpEffects{padding:8px}.raEffectBar{gap:3px}.raEffectBar small{font-size:10px;max-width:86px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+.raTabs,.raToolbar,.raSummary,.raSkill,.raExpand,.raAxis{display:flex;align-items:center}
+.raTabs{gap:2px;overflow:auto;scrollbar-width:thin;padding:0 12px;background:#111d2b}
+#rpStats .raTabs button{font-size:14px;font-weight:550;color:#9cacc1;flex:1 0 auto;border-radius:0;padding:14px 10px;border-bottom:2px solid transparent;white-space:nowrap}
+#rpStats .raTabs button:hover{color:#fff}
+#rpStats .raTabs button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:linear-gradient(0deg,#e9c88213,transparent)}
+.raToolbar{gap:10px;padding:14px 16px;border-top:1px solid var(--edge);flex-wrap:wrap}
+.raToolbar b{margin-right:auto;color:#ecf2f8;font-size:15px}
+#replay .raToolbar select,#replay .raToolbar input{font-size:13px;padding:7px 9px;width:auto;max-width:210px;min-width:0;min-height:32px}
+.raToolbar .raClear,.raMore{font-size:12px;color:#9dc7ee;padding:7px}
+.raSummary{gap:8px 24px;padding:12px 16px;background:#0d1723;flex-wrap:wrap;font-size:12px;color:#9fb0c9}
+.raSummary b{font-size:15px;margin-left:6px;color:#ebd2a3;font-weight:600}
+.raNote,.raEmpty{font-size:12px;color:var(--muted);margin:0;padding:12px 16px;line-height:1.65}
+.raEmpty{text-align:center;padding:32px 12px}
+.raScroll{overflow:auto;max-height:520px;scrollbar-width:thin}
+#rpStats .raScroll table{width:100%;border-collapse:collapse;min-width:0;font-size:13px;text-align:left;table-layout:auto;white-space:nowrap}
+#rpStats .raScroll :is(th,td){padding:8px 14px;border-bottom:1px solid #273244;vertical-align:middle;text-align:left;white-space:nowrap;height:auto;max-width:none}
+#rpStats .raScroll th{position:sticky;top:0;z-index:1;color:#a3afc4;background:#1a2736;font-weight:500;font-size:12px}
+.raScroll tr:hover{background:#91beff08}
+.raScroll .raExpand,.raJump{padding:2px 0;font-size:13px;color:#91c7f3;text-align:left;gap:6px}
+.raScroll .raExpand[aria-expanded=true],.raJump:hover{color:var(--gold)}
+.raSkill{gap:7px;display:inline-flex;vertical-align:middle;cursor:help}
+.raSkill .rpAbilityIcon{width:22px;height:22px}
+.raMeter{display:inline-block;vertical-align:middle;margin-right:10px;width:clamp(42px,9vw,145px);height:7px;border-radius:3px;background:#263444;overflow:hidden}
+.raMeter i{display:block;height:100%;border-radius:inherit}
+#rpStats .raScroll .raSub>td{padding:8px 16px;background:#0c141f;border-left:2px solid #c3a368}
+.raSub .raScroll{max-height:300px}
+.raSub summary{padding:10px 4px;color:#a5c8e6;cursor:pointer}
+.raMore{display:block;margin:7px auto}
+.raTracks{--gutter:clamp(102px,18%,188px);padding:4px 18px 15px 12px;background:#101a27;max-height:390px;overflow:auto;scrollbar-width:thin}
+.raAxis{margin-left:var(--gutter);position:sticky;top:0;z-index:2;justify-content:space-between;color:var(--muted);font-size:11px;padding:7px 0;background:#101a27}
+.raLane{display:grid;grid-template-columns:var(--gutter) 1fr;align-items:center;height:27px}
+.raLane>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px;font-size:12px;color:#d4deec}
+.raLane em{font-style:normal;color:var(--muted);margin-left:3px;font-size:11px}
+.raPhases,.raEffects{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;font-size:12px;color:#9fb0c9;background:#101a27}
+.raEffects b{font-size:14px;color:#e8edf4}
+#rpStats .raPhases button{padding:5px 8px;color:#b8cde3;border:1px solid #364557;border-radius:5px;font-size:12px}
+#rpStats .raPhases button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.raLane>div{position:relative;height:100%;background:repeating-linear-gradient(90deg,#364353 0 1px,transparent 1px 10%),#182536;border-bottom:1px solid #111c2a;overflow:hidden}
+.raLane>div:after{content:'';position:absolute;left:var(--now);height:100%;width:2px;background:#fff4c5;pointer-events:none;box-shadow:0 0 6px #eaca7b}
+#rpStats .raTick{height:16px;min-height:0;min-width:4px;position:absolute;transform:translateX(-1px);top:5px;border-radius:2px;opacity:.9;padding:0;border:0}
+#rpStats .raTick:hover,#rpStats .raTick:focus-visible{opacity:1;outline:1px solid white;z-index:1}
+.raMarker{position:fixed;z-index:1000;font-size:12px;background:#080f19;border:1px solid #49607e;padding:6px 10px;border-radius:6px;pointer-events:none;color:#f8dfae}
+@container(max-width:720px){
+ .raTabs{padding:0 4px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+ #rpStats .raTabs button{padding:10px 0;font-size:clamp(11px,3.4cqw,13px)}
+ .raToolbar{padding:10px;gap:6px}
+ .raToolbar b{width:100%}
+ #replay .raToolbar select,#replay .raToolbar input{flex:1 1 38%;max-width:100%;font-size:12px}
+ #replay .raToolbar input{flex-basis:63%}
+ .raSummary{gap:6px 12px;padding:10px}
+ .raSummary b{font-size:13px}
+ #rpStats .raScroll :is(th,td){padding:7px 9px;font-size:12px}
+ .raTracks{padding-inline:8px}
+}
 @media(min-width:721px) and (max-width:1140px){
  nav .ico,.tools span{display:none}
  nav button{font-size:13px}
@@ -41,6 +111,9 @@
 .rpHead,.rpTabs{padding:0 14px;min-height:50px;border-bottom:1px solid var(--edge)}
 .rpHead h2{font-size:15px;white-space:nowrap}
 .rpOptions{gap:12px}
+.rpField .rpHead{flex-wrap:wrap;gap:4px;padding-block:5px}
+.rpField .rpOptions{margin-left:auto;gap:clamp(5px,1vw,12px)}
+.rpOptions label:has(:disabled){opacity:.5}
 .rpOptions label{display:flex;align-items:center;gap:5px;font-size:13px;color:#c4cede;white-space:nowrap}
 .rpOptions input{width:15px;height:15px;margin:0}
 #replay .rpLayout select{width:auto;padding:5px;font-size:13px}
@@ -60,6 +133,13 @@
 #rpRoster .fallen{color:#ff9793;background:#352329}
 .rpMap{position:relative;flex:1;min-height:0;background:radial-gradient(ellipse at 50% 48%,#1a3140,#0d1721 78%);overflow:hidden}
 #rpCanvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:crosshair}
+#rpMapLabel:not(:empty){position:absolute;left:9px;top:8px;padding:4px 8px;border-radius:5px;font-size:12px;color:#ffe5ad;background:#08121ee0;pointer-events:none;max-width:calc(100% - 18px)}
+#replay #rpMini{position:absolute;bottom:10px;right:10px;padding:0;width:clamp(86px,9vw,138px);min-height:0;background:#0d1721;border:1px solid #c8a76c;border-radius:5px;overflow:hidden;box-shadow:0 2px 10px #0008}
+#rpMini[hidden]{display:none!important}
+#rpMini canvas{display:block;width:100%;height:auto}
+#rpMini span{position:absolute;bottom:0;right:0;font-size:11px;padding:2px 5px;color:#ffe7b6;background:#101620d9;border-radius:4px 0 0 0}
+#rpMini:hover{filter:brightness(1.22)}
+@media(max-width:390px){.rpField .rpHead h2{display:none}.rpField .rpOptions{width:100%;justify-content:space-between}#rpMapLabel:not(:empty){font-size:11px;padding:4px}}
 #rpHint:not(:empty){position:absolute;top:45%;text-align:center;width:100%;color:var(--muted)}
 #rpInspect{padding:9px 14px;background:#101924;color:#f1d19b;min-height:38px;font-size:13px;overflow-wrap:anywhere}
 .rpTransport{padding:10px 16px 14px}

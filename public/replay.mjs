@@ -1,6 +1,7 @@
 import {setupStats,setupConsumables} from './replay-stats.mjs'
 import {unpack} from './raid-log.mjs'
 import {indexAt,stateAt} from './replay-log.mjs'
+import {mapFor,project,drawFloor,overview} from './replay-maps.mjs'
 
 const clock=t=>[Math.floor(t/60000),Math.floor(t/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')
 const limit=(n,min,max)=>Math.min(max,Math.max(min,n))
@@ -36,11 +37,17 @@ export function setupReplay({icon,esc,api}){
     <section class="panel rpTeam"><div class="rpHead"><h2>${icon('users')}团队血量</h2><small id="rpSize"></small></div><div id="rpRoster"></div></section>
     <section class="panel rpField">
      <div class="rpHead"><h2>战斗站位</h2><div class="rpOptions">
+      <label><input type="checkbox" id="rpBackground" checked>地图</label>
       <label><input type="checkbox" id="rpNames" checked>名字</label>
       <label><input type="checkbox" id="rpTrails" checked>轨迹</label>
-      <select id="rpZoom" aria-label="地图缩放"><option value="1">全景</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <select id="rpZoom" aria-label="地图缩放"><option value="0" id="rpWhole">整层</option><option value="1" selected>战区</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select>
      </div></div>
-     <div class="rpMap"><canvas id="rpCanvas" aria-label="战斗相对坐标与移动轨迹"></canvas><div id="rpHint"></div></div>
+     <div class="rpMap">
+      <canvas id="rpCanvas" aria-label="战斗站位与移动轨迹"></canvas>
+      <div id="rpHint"></div>
+      <div id="rpMapLabel"></div>
+      <button id="rpMini" hidden aria-label="查看整层地图"><canvas width="324" height="216"></canvas><span>整层 ↗</span></button>
+     </div>
      <div id="rpInspect"></div>
      <div class="rpTransport">
       <div id="rpTrack"><div id="rpPins"></div><input id="rpSeek" aria-label="回放进度" type="range" step="1" min="0"></div>
@@ -59,17 +66,49 @@ export function setupReplay({icon,esc,api}){
      <div id="rpEvents"></div>
     </section>
    </div>
-   <section id="rpConsumables" class="panel"></section>
+   <section id="rpEffects" class="panel" hidden></section>
    <div id="rpStats"></div>
+   <section id="rpConsumables" class="panel"></section>
    <p class="rpNote">选择团员可跟踪位置和技能，点击事件可跳转。◆ 主要敌人　半透明图标为旧坐标　<span class="red">× 死亡</span>　红色刻度为死亡时间。</p>
    <p>职业由本场施法推断，无法识别时显示圆点。悬停 1 秒可查看死亡明细或技能说明。图标与技能资料来自 Wowhead，未缓存的技能会按 ID 联网查询。</p>
-   <p>相对坐标图，短间隔插值，超过 5 秒未更新的位置隐藏。血量取最近一次记录，~ 表示超过 5 秒未更新。主要敌人按名称或最大血量估计。</p>
+   <p id="rpMapNote"></p>
+   <p>站位按短间隔插值，超过 5 秒未更新的位置隐藏。血量取最近一次记录，~ 表示超过 5 秒未更新。主要敌人按名称或最大血量估计。</p>
   </div>
  </div>`
- const stats=setupStats($('Stats'),{esc,clock,seek,select,classes})
+ const stats=setupStats($('Stats'),{esc,clock,seek,select,classes,spellIcon,fillIcon,scheduleSpell,hideSpell,effects:$('Effects')})
  const consumables=setupConsumables($('Consumables'),{esc,clock,seek,classes})
  let linked='',request=0,file,pulls=[],worker,pull,data,units=[],lookup,chosen=null,mode='casts',events=[],active=-1
  let t=0,frame=0,last=0,boxes=[],bounds,roster=[]
+ let floor,texture,mapState='',lastMini=''
+ const floors=new Map(),mini=$('Mini').querySelector('canvas')
+ function loadFloor(){
+  const map=floor=mapFor(pull,bounds)
+  texture=null;lastMini=''
+  mapState=map?'正在载入地图':'暂无对应楼层图'
+  $('Background').disabled=true
+  $('Whole').disabled=true
+  $('Mini').hidden=true
+  $('MapLabel').textContent=''
+  $('MapNote').textContent=''
+  if(!map)return
+  const ready=img=>{
+   if(map!==floor)return
+   if(img&&img.naturalWidth>=map.width&&img.naturalHeight>=map.height){
+    texture=img
+    $('Background').disabled=false
+    $('MapNote').textContent=map.name+' · 底图来自 '+map.source+'，按日志坐标近似校准。点击缩略图查看整层，放大后可跟随选中的团员。'
+   }else{
+    mapState='底图不可用'
+    $('MapNote').textContent=map.name+' · '+(map.source==='荔枝百科'?'需要在日志目录对应的游戏中安装荔枝百科地图模块（Lycheepedia_Map）。':'请检查 Wowhead 楼层图文件。')
+   }
+   draw()
+  }
+  if(floors.has(map.url))return ready(floors.get(map.url))
+  const img=new Image()
+  img.onload=()=>{floors.set(map.url,img);ready(img)}
+  img.onerror=()=>ready(null)
+  img.src=map.url
+ }
  function status(text,error=false){
   $('Status').hidden=!text;$('Status').textContent=text;$('Status').classList.toggle('red',error)
  }
@@ -163,6 +202,7 @@ export function setupReplay({icon,esc,api}){
    consumables.load(data.players)
    stats.load(data,pull)
    bounds=extent(units)
+   loadFloor()
    $('Hint').textContent=bounds?'':'本场没有可用坐标，仍可查看事件'
    if(!data.players.length&&!data.events.length)status('这一场没有识别到玩家或技能事件，请检查日志版本。',true)
    filterEvents();draw()
@@ -426,6 +466,8 @@ export function setupReplay({icon,esc,api}){
  $('Seek').oninput=e=>seek(+e.target.value)
  $('Next').onclick=()=>seek(t+5000);$('Back').onclick=()=>seek(t-5000)
  for(const key of ['Names','Trails','Zoom'])$(key).onchange=draw
+ $('Background').onchange=()=>{if(+$('Zoom').value===0)$('Zoom').value='1';draw()}
+ $('Mini').onclick=()=>{$('Zoom').value='0';draw()}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
  function extent(group){
   let l=Infinity,r=-Infinity,b=Infinity,a=-Infinity
@@ -458,34 +500,62 @@ export function setupReplay({icon,esc,api}){
   $('Inspect').textContent=u?[u.label,classes[u.classKey]?.[0],blood(s),s.p&&!s.dead?s.p.hp+' / '+s.p.max:'',s.cast?.spell,s.x!=null?'X '+s.x.toFixed(1)+'  Y '+s.y.toFixed(1):'无近期坐标'].filter(Boolean).join('　'):'可定位 '+seen+' 人'
   highlight()
   boxes=[]
-  if(!bounds)return
   const c=$('Canvas'),ctx=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=Math.min(2,devicePixelRatio)
   if(!w||!h)return
   if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr)}
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
-  const zoom=+$('Zoom').value,scale=zoom*Math.min((w-60)/bounds.w,(h-75)/bounds.h)
+  if(!bounds)return
+  const mapped=texture&&$('Background').checked,zoom=+$('Zoom').value,whole=mapped&&zoom===0
+  $('Whole').disabled=!mapped
+  // A nearly stationary pull should still show the surrounding room.
+  const minSpan=floor?.zone===230?80:30
+  const scale=(zoom||1)*Math.min((w-60)/Math.max(minSpan,bounds.h),(h-75)/Math.max(minSpan,bounds.w))
   const anchor=zoom>1&&chosen&&s?.x!=null?s:bounds
-  const X=x=>w/2+(x-anchor.x)*scale,Y=y=>h/2-(y-anchor.y)*scale
   const grid=scale<1?100:scale<3?20:scale>14?5:10,space=grid*scale
-  ctx.beginPath()
-  for(let x=X(bounds.x)%space;x<w;x+=space){ctx.moveTo(x,0);ctx.lineTo(x,h)}
-  for(let y=Y(bounds.y)%space;y<h;y+=space){ctx.moveTo(0,y);ctx.lineTo(w,y)}
-  ctx.strokeStyle='#8faccc23';ctx.lineWidth=1;ctx.stroke()
-  ctx.font='12px "Segoe UI",sans-serif';ctx.fillStyle='#a5b8c9';ctx.textAlign='left'
-  ctx.fillText('每格 '+grid+'  ·  定位 '+seen+'/'+data.players.length,12,19)
+  // World X runs north, Y west. Actors, trails and hit-testing use one camera.
+  let point=p=>[w/2+(anchor.y-p.y)*scale,h/2+(anchor.x-p.x)*scale]
+  $('Mini').hidden=!mapped||whole
+  if(whole){
+   const k=Math.min(w/floor.width,h/floor.height)
+   const left=(w-floor.width*k)/2,top=(h-floor.height*k)/2
+   ctx.globalAlpha=.85
+   ctx.drawImage(texture,0,0,floor.width,floor.height,left,top,floor.width*k,floor.height*k)
+   ctx.globalAlpha=1
+   point=p=>{const {u,v}=project(floor,p);return [left+u*k,top+v*k]}
+  }else{
+   if(mapped){
+    drawFloor(ctx,floor,texture,anchor,scale,w,h)
+    const key=[anchor.x,anchor.y,scale,w,h].join(',')
+    if(lastMini!==key){
+     const mc=mini.getContext('2d')
+     mc.clearRect(0,0,mini.width,mini.height)
+     overview(mc,floor,texture,anchor,scale,mini.width,mini.height,w,h)
+     lastMini=key
+    }
+   }
+   const [gx,gy]=point(bounds)
+   ctx.beginPath()
+   for(let x=gx%space;x<w;x+=space){ctx.moveTo(x,0);ctx.lineTo(x,h)}
+   for(let y=gy%space;y<h;y+=space){ctx.moveTo(0,y);ctx.lineTo(w,y)}
+   ctx.strokeStyle=mapped?'#fae4ae2a':'#8faccc23';ctx.lineWidth=1;ctx.stroke()
+  }
+  const place=mapped?floor.name:(texture?'坐标网格':mapState)
+  const info=place+' · '+(whole?'整层':'每格 '+grid+' 码')+' · 定位 '+seen+'/'+data.players.length
+  if($('MapLabel').textContent!==info)$('MapLabel').textContent=info
+  ctx.font='12px "Segoe UI",sans-serif';ctx.textAlign='left'
   const order=units.filter(v=>v!==chosen)
   if(chosen)order.push(chosen)
   for(const v of order){
    const st=states.get(v)
    if(st.x==null)continue
-   const x=X(st.x),y=Y(st.y),color=v.color||'#ffb260'
+   const [x,y]=point(st),color=v.color||'#ffb260'
    if($('Trails').checked){
     ctx.beginPath();ctx.moveTo(x,y)
     let prev={...st,t}
     for(let j=st.i;j>=0;j--){
      const p=v.positions[j]
      if(t-p.t>(chosen===v?10000:5000)||prev.t-p.t>2000||Math.hypot(prev.x-p.x,prev.y-p.y)>22)break
-     ctx.lineTo(X(p.x),Y(p.y));prev=p
+     ctx.lineTo(...point(p));prev=p
     }
     ctx.lineWidth=v===chosen?3:1.6;ctx.strokeStyle=color+(chosen===v?'ff':'83');ctx.stroke()
    }

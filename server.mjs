@@ -14,6 +14,7 @@ import {selectBook,renderReport,printReport} from './report.mjs'
 import {talentCatalog,talentIcon} from './talents.mjs'
 import {validate} from './public/model.mjs'
 import {createCombatWatch} from './combat-watch.mjs'
+import {localFloor} from './map-textures.mjs'
 
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const port=Number(process.env.PORT || 49327)
@@ -26,6 +27,9 @@ const save=db.prepare('UPDATE book SET content=?,rev=rev+1 WHERE id=1 AND rev=?'
 db.exec('CREATE TABLE IF NOT EXISTS replays (key TEXT PRIMARY KEY, created INTEGER, data BLOB)')
 const watcher=createCombatWatch(db)
 const files=new Map()
+files.set('/replay-maps.mjs','public/replay-maps.mjs')
+for(const name of ['replay-analysis.mjs','replay-analysis-ui.mjs'])files.set('/'+name,'public/'+name)
+for(const key of ['1584-1','1584-2','2159-1'])files.set('/maps/'+key+'.jpg','public/maps/'+key+'.jpg')
 for(const name of ['auction.mjs','auction-ui.mjs'])files.set('/'+name,'public/'+name)
 for(const name of ['replay.mjs','replay-log.mjs','replay-stats.mjs','replay.css','talent.mjs','talent-ui.mjs','talent-index.mjs'])files.set('/'+name,'public/'+name)
 for(const key of ['warrior','paladin','shaman','hunter','priest','druid','mage','rogue','warlock'])files.set('/classes/'+key+'.jpg','public/classes/'+key+'.jpg')
@@ -56,6 +60,11 @@ async function request(req,res){
   if(!hosts.includes(req.headers.host)||req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)return send(403,{})
   const path=req.url.split('?')[0].replace(/^\/$/,'/index.html')
   if(req.method==='GET'){
+    if(path.startsWith('/maps/')&&!files.has(path)){
+      const png=localFloor(path,watcher.status().dir)
+      if(!png)return send(404,{error:'未找到对应的本地楼层图'})
+      return send(200,png,'image/png')
+    }
     if(/^\/icon\/[1-9]\d{0,6}$/.test(path)){
       const bytes=await image(Number(path.slice(6)))
       res.setHeader('Cache-Control','private,max-age=86400')

@@ -98,10 +98,18 @@ export function pack(data){
   return ids.get(value)
  }
  const unit=({positions,casts,deaths,...u})=>({...u,id:id(u.id)})
- return {players:data.players.map(unit),enemies:data.enemies.map(unit),focus:data.focus.map(id),
+ const packed={players:data.players.map(unit),enemies:data.enemies.map(unit),focus:data.focus.map(id),
   events:data.events.map(e=>({...e,id:id(e.id),target:id(e.target)})),
   deaths:data.deaths.map(d=>({...d,id:id(d.id),recent:d.recent.map(e=>({...e,sourceId:id(e.sourceId),...(e.petOwnerId?{petOwnerId:id(e.petOwnerId)}:{})}))})),
   includesAbsorbs:data.includesAbsorbs,includesPets:data.includesPets}
+ if(data.analysis){
+  const {names,taken,auras,controls}=data.analysis
+  const event=([t,src,dst,...rest])=>[t,id(src),id(dst),...rest]
+  for(const u of packed.players)u.output=u.output.map(e=>[...e.slice(0,7),id(e[7]),e[8]])
+  packed.analysis={names:Object.fromEntries(Object.entries(names).map(([k,v])=>[id(k),v])),
+   taken:taken.map(event),auras:auras.map(event),controls:controls.map(e=>e.length>8?[...event(e.slice(0,8)),id(e[8])]:event(e))}
+ }
+ return packed
 }
 // Manual imports and the local folder watcher publish identical raid records.
 export function pullRecord(p,parsed,key){

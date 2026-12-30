@@ -21,6 +21,8 @@ function copy(path,to=path){
 }
 for(const path of ['server.mjs','talents.mjs','simulate.mjs','report.mjs','report.css','recognition.mjs','wowhead.mjs','package.json',...release?[]:['README.md','package-lock.json','启动远征账簿.cmd','使用说明.txt','tools/build-forever.mjs','tools/stage-windows.mjs','tools/package-windows.ps1','tools/windows']])copy(path)
 copy('combat-watch.mjs')
+copy('map-textures.mjs')
+copy('public/maps')
 for(const f of ['LICENSE','gear.json','profiles.json','wowsimcli.exe'])copy('tools/forever/'+f)
 if(!release)for(const f of readdirSync('test'))if(f.endsWith('.mjs'))copy('test/'+f)
 for(const f of readdirSync('public'))if((!release||f!=='bg-data.mjs')&&/\.(mjs|html|css)$/.test(f)||['crest.svg','valley.png'].includes(f))copy('public/'+f)
